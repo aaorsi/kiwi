@@ -1,6 +1,6 @@
 ---
-name: raven-implement
-description: Build and verify a ready Raven delivery slice, then report the working increment and route feedback into subsequent work.
+name: kiwi-implement
+description: Build and verify a ready Kiwi delivery slice, then report the working increment and route feedback into subsequent work.
 ---
 
 # Deliver the slice

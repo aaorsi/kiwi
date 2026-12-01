@@ -1,11 +1,11 @@
 ---
-name: raven
-description: Run or resume a Rapid Learning Cycles project with early prototypes, evidence-backed decisions, and autonomous delivery through the Raven Python CLI.
+name: kiwi
+description: Run or resume a Rapid Learning Cycles project with early prototypes, evidence-backed decisions, and autonomous delivery through the Kiwi Python CLI.
 ---
 
-# Run Raven
+# Run Kiwi
 
-Use the target repository as the project root. Run `raven` if installed, or `python3 -m raven` from the Raven checkout. Use `--project <root>` when necessary. Read [the command contract](references/contract.md) for payloads.
+Use the target repository as the project root. Run `kiwi` if installed, or `python3 -m kiwi` from the Kiwi checkout. Use `--project <root>` when necessary. Read [the command contract](references/contract.md) for payloads.
 
 1. Use `status` to recover context. Start a new record with the user's original intent if needed. Record new user input against the question, decision, or artifact it actually addresses.
 2. Call `next`. When it names a specialist skill, load that skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`.

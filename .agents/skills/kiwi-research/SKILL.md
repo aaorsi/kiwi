@@ -1,6 +1,6 @@
 ---
-name: raven-research
-description: Investigate consequential runtime, library, model, or algorithm choices and return comparable implementation evidence for a Raven Key Decision.
+name: kiwi-research
+description: Investigate consequential runtime, library, model, or algorithm choices and return comparable implementation evidence for a Kiwi Key Decision.
 ---
 
 # Research implementation choices

@@ -1,12 +1,12 @@
-# Raven CLI contract
+# Kiwi CLI contract
 
 Commands accept `--project <directory>` before the verb. Files use UTF-8. A filename of `-` reads standard input. Shell heredocs should use a quoted delimiter.
 
-- `raven start --intent-file -` stores the original user message.
-- `raven status` prints a compact handoff. Add `--json` to inspect evidence and IDs.
-- `raven next` returns an action, its target, and the skill that handles it. `complete` and `wait` have no action ID.
-- `raven record <id> --file -` accepts a JSON object. Retrying the same result is safe.
-- `raven record input --file -` records a new user message. It supersedes the pending action so routing can respond to the new information. Consult the workspace and reuse completed work when reissuing an action.
+- `kiwi start --intent-file -` stores the original user message.
+- `kiwi status` prints a compact handoff. Add `--json` to inspect evidence and IDs.
+- `kiwi next` returns an action, its target, and the skill that handles it. `complete` and `wait` have no action ID.
+- `kiwi record <id> --file -` accepts a JSON object. Retrying the same result is safe.
+- `kiwi record input --file -` records a new user message. It supersedes the pending action so routing can respond to the new information. Consult the workspace and reuse completed work when reissuing an action.
 
 ## Action results
 

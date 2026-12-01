@@ -63,15 +63,15 @@ def lookup(state, collection, key):
 
 def action(kind, reason, target=None, **details):
     skills = {
-        "intake": "raven-clarify",
-        "ask": "raven-clarify",
-        "prototype": "raven-prototype",
-        "research": "raven-research",
-        "implement": "raven-implement",
+        "intake": "kiwi-clarify",
+        "ask": "kiwi-clarify",
+        "prototype": "kiwi-prototype",
+        "research": "kiwi-research",
+        "implement": "kiwi-implement",
     }
     return {
         "kind": kind, "reason": reason, "target": target,
-        "skill": skills.get(kind, "raven"), **details,
+        "skill": skills.get(kind, "kiwi"), **details,
     }
 
 

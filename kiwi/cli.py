@@ -13,7 +13,7 @@ from .workflow import WorkflowError
 def summary(state):
     hypothesis = state["hypotheses"][-1] if state["hypotheses"] else None
     lines = [
-        "# Raven project",
+        "# Kiwi project",
         f"Original intent: {state['intent']}",
     ]
     if hypothesis:
@@ -47,7 +47,7 @@ def read_file(filename):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="raven", description=__doc__)
+    parser = argparse.ArgumentParser(prog="kiwi", description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="project root")
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("start", help="start from the user's original intent")
@@ -74,6 +74,6 @@ def main(argv=None):
             result = project.record(args.action, json.loads(read_file(args.file)))
         print(json.dumps(result, indent=2, ensure_ascii=False))
     except (WorkflowError, OSError, UnicodeError, json.JSONDecodeError, sqlite3.Error) as error:
-        print(f"raven: {error}", file=sys.stderr)
+        print(f"kiwi: {error}", file=sys.stderr)
         return 2
     return 0

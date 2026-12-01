@@ -7,8 +7,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from raven.store import Project
-from raven.workflow import WorkflowError
+from kiwi.store import Project
+from kiwi.workflow import WorkflowError
 
 
 def slice_plan(outcome, check, depends_on=()):
@@ -235,7 +235,7 @@ class ProjectTest(unittest.TestCase):
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):
             return subprocess.run(
-                [sys.executable, "-m", "raven", "--project", self.root, *args],
+                [sys.executable, "-m", "kiwi", "--project", self.root, *args],
                 cwd=Path(__file__).resolve().parents[1],
                 input=input, capture_output=True, text=True, check=True,
             ).stdout
@@ -244,7 +244,7 @@ class ProjectTest(unittest.TestCase):
             self.root = subproject
             invoke("start", "--intent-file", "-", input="A literal `idea`.\n")
             action = json.loads(invoke("next"))
-            self.assertEqual(action["skill"], "raven-clarify")
+            self.assertEqual(action["skill"], "kiwi-clarify")
             self.assertIn("A literal `idea`.", invoke("status"))
 
 

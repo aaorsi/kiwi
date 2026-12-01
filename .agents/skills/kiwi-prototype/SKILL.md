@@ -1,6 +1,6 @@
 ---
-name: raven-prototype
-description: Build an early mock, runnable slice, or feasibility experiment to answer a specific product or implementation question in Raven.
+name: kiwi-prototype
+description: Build an early mock, runnable slice, or feasibility experiment to answer a specific product or implementation question in Kiwi.
 ---
 
 # Prototype to learn

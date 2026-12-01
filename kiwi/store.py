@@ -28,7 +28,7 @@ ON actions (status) WHERE status = 'pending';
 
 class Project:
     def __init__(self, root, clock=None):
-        self.database = Path(root) / ".raven" / "project.sqlite3"
+        self.database = Path(root) / ".kiwi" / "project.sqlite3"
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     @contextmanager
@@ -36,7 +36,7 @@ class Project:
         if create:
             self.database.parent.mkdir(parents=True, exist_ok=True)
         if not create and not self.database.is_file():
-            raise WorkflowError("No project here. Run raven start first.")
+            raise WorkflowError("No project here. Run kiwi start first.")
         database = sqlite3.connect(self.database)
         try:
             if create:
@@ -59,7 +59,7 @@ class Project:
     def load(database):
         row = database.execute("SELECT state FROM project").fetchone()
         if row is None:
-            raise WorkflowError("No project here. Run raven start first.")
+            raise WorkflowError("No project here. Run kiwi start first.")
         return json.loads(row[0])
 
     def status(self):
@@ -104,7 +104,7 @@ class Project:
                     raise WorkflowError("Action already recorded with a different result")
                 return {"recorded": True, "duplicate": True}
             if row[1] != "pending":
-                raise WorkflowError("Action was superseded. Run raven next to resume.")
+                raise WorkflowError("Action was superseded. Run kiwi next to resume.")
             apply_result(state, json.loads(row[0]), payload, self.clock())
             self.save(database, state)
             database.execute(
