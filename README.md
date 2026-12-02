@@ -4,20 +4,35 @@
 
 Kiwi is a local Rapid Learning Cycles workflow for Codex. It keeps the original intent visible, challenges the proposed design with evidence, and takes it from mockup through verified delivery.
 
-## Start in Codex
+## Install in Codex
 
-This checkout includes five discoverable project skills. Open it in Codex and invoke `$kiwi` with a feature idea. The skill can call `python3 -m kiwi` from this checkout. Python 3.11 or later is required. The CLI has no runtime dependencies.
+Kiwi requires local Python 3.11 or later. The plugin bundles all five skills and the Python engine.
 
-To use Kiwi in another repository, install the CLI into an environment on Codex's PATH and copy the five skill directories into that repository's `.agents/skills/`. For example, from this checkout, with an activated virtual environment and an existing target repo:
+### From GitHub
 
 ```sh
-python -m pip install .
-target_repo=/absolute/path/to/your/repo
-mkdir -p "$target_repo/.agents/skills"
-cp -R .agents/skills/kiwi .agents/skills/kiwi-* "$target_repo/.agents/skills/"
+codex plugin marketplace add aaorsi/kiwi
+codex plugin add kiwi@kiwi-tools
 ```
 
-Then open the target repo in Codex and invoke `$kiwi`. In a later chat, invoke `$kiwi` again to resume. Keep the CLI environment available to that chat, or tell Codex where the Kiwi checkout is so it can use `python3 -m kiwi --project <target>`.
+### From a local build
+
+From a Kiwi source checkout, build and unpack the marketplace archive:
+
+```sh
+python3 scripts/build_codex_plugin.py
+unzip dist/kiwi-codex-0.2.0.zip -d dist
+codex plugin marketplace add ./dist/kiwi-codex-0.2.0
+codex plugin add kiwi@kiwi-tools
+```
+
+Keep the unpacked marketplace directory available to Codex. The archive contains only the plugin manifest, skills, engine, and documentation.
+
+In a new Codex chat in your target repository, choose **Kiwi** from the skill picker or type `$kiwi:kiwi` with a feature idea. Use the same skill to resume. When working directly in the Kiwi source checkout, its project-local entry point is `$kiwi`.
+
+### Use the CLI separately
+
+Install Kiwi with `python3 -m pip install .` in a Python environment, or run `python3 -m kiwi` from the source checkout. The CLI has no runtime dependencies.
 
 ## How Kiwi works with you
 
@@ -33,6 +48,17 @@ Kiwi acts as a critical colleague throughout the workflow. It keeps your goal vi
 6. Review the main flow, address relevant edge cases and fallbacks, then run the final review.
 
 Routine reviews can be shared asynchronously. If a change to the design needs the user's choice, Kiwi records the question and continues any independent work that is ready. Older projects retain their original sequence when resumed.
+
+## Handoffs and one-page updates
+
+Kiwi writes generated Markdown under `.kiwi/context/` in each target repository:
+
+- `resume.md` points a fresh chat to the current action, pending questions, and relevant handoff. During unfinished work it includes the last saved checkpoint.
+- `inputs.md` retains the original intent and the complete human messages supplied to Kiwi. `learning.md` tracks Key Decisions, Knowledge Gaps, and evidence.
+- Stage handoffs retain the machine-readable detail needed to continue, with a separate handoff for each implementation phase.
+- `updates/` stores a one-pager for each completed stage and each verified implementation phase. Kiwi surfaces its link in chat. `status.md` shows the latest published one-pager.
+
+SQLite is the source for these files. Run `kiwi status` or `kiwi next` to regenerate the Markdown after an interruption. Existing project records keep their available history; Kiwi starts capturing verbatim messages when they are supplied through the updated workflow. Keep `.kiwi/` local unless you intend to share project input and history.
 
 ## Inspect a project
 

@@ -13,4 +13,4 @@ description: Build Kiwi's planned runnable phase prototypes, verify delivery, re
 
 During delivery and review, base confidence on what you actually ran or observed. Report a missed check or material design problem plainly, including in work you produced. Explain the consequence and propose a proportionate fix. Give credit to behavior that passed and distinguish confirmed defects from plausible risks.
 
-Respect any user-selected pause. Routine progress reviews can be surfaced asynchronously.
+For unfinished work, save a Kiwi checkpoint with the last verified behavior, artifact or revision, and a concrete resume step. Respect any user-selected pause. Routine progress reviews can be surfaced asynchronously.

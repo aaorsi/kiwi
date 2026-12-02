@@ -5,11 +5,15 @@ description: Run or resume a Rapid Learning Cycles project with an early mockup,
 
 # Run Kiwi
 
-Use the target repository as the project root. Run `kiwi` if installed, or `python3 -m kiwi` from the Kiwi checkout. Use `--project <root>` when necessary. Read [the command contract](references/contract.md) for payloads.
+Use the target repository as the project root. Find [run_kiwi.py](../../../run_kiwi.py) relative to this skill's loaded file in the installed plugin or Kiwi checkout. Run `python3 "<absolute path to run_kiwi.py>" --project "<absolute target repository path>" <command>` for each CLI call. The launcher requires Python 3.11 or newer. If the bundled launcher is absent, use an installed `kiwi` CLI or the launcher in the user's Kiwi checkout. Read [the command contract](references/contract.md) for payloads.
 
-1. Use `status` to recover context. Start a new record with the user's original intent if needed. Record new user input against the question, decision, or artifact it actually addresses.
-2. Call `next`. When it names a specialist skill, load that skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`.
+1. Use `status` to refresh the documentation, then start with `.kiwi/context/resume.md` on an existing project. Start a new record with the exact initial workflow message if needed. Record each workflow-relevant user turn verbatim before acting on it. Include the complete message in `message` in addition to any extracted answer or decision. Use `type: note` for process instructions or input that does not change routing.
+2. Call `next`. Read the returned handoff and referenced records needed for this action. When it names a specialist skill, load the sibling skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`. When the receipt includes `one_pager`, show the link and a short summary in chat.
 3. Continue until `complete`, `wait`, or the user asks to pause. A `wait` response lists pending user-owned work. Show or refer to the recorded question, and resume when the user responds. Optional reviews and delivery summaries are opportunities to steer subsequent work. Scheduling future work stays within the authorized goal.
+
+## Keep the handoff usable
+
+Kiwi generates AI handoffs, the verbatim input log, and human one-pagers in `.kiwi/context/`. Treat the input log as a historical record. Read the relevant exact wording when it affects the next action. Save a checkpoint after meaningful progress during unfinished work and before pausing. Include what ran, where the artifact is, and the next specific step. Keep generated context out of delivery commits unless the user asks to share it. A document write error blocks advancement until Kiwi can regenerate the handoffs from its saved state.
 
 ## Work as a critical colleague
 

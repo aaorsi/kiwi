@@ -156,6 +156,7 @@ class ProjectTest(unittest.TestCase):
         self.action("wait")
         self.project.record("input", {
             "type": "decision", "target": "horizon", "choice": "One week", "rationale": "Weekly reorder",
+            "message": "Use one week because I reorder on Mondays.",
             "revisit_if": "Reorder cadence changes",
         })
         self.verify_demo()
@@ -372,6 +373,83 @@ class ProjectTest(unittest.TestCase):
         }, "demo")
         self.submit("plan", {"finish": "Legacy run complete."})
         self.action("complete")
+
+    def test_verbatim_input_and_mid_phase_resume_survive_restarts(self):
+        self.intake()
+        action = self.action("implement", "demo")
+        context = Path(self.root) / ".kiwi" / "context"
+        raw = "  Keep the heading.\r\n~~~~\r\nMake the chart readable  \r\n"
+        payload = {"type": "note", "message": raw, "message_id": "pantry-note"}
+        receipt = self.project.record("input", payload)
+        self.assertTrue(self.project.record("input", payload)["duplicate"])
+        self.assertEqual(self.project.status()["documentation"]["inputs"][-1]["message"], raw)
+        self.assertIn(("~~~~~text\n" + raw + "~~~~~").encode(), (context / "inputs.md").read_bytes())
+        self.project.record("checkpoint", {
+            "action": action["id"], "summary": "Chart renders on sample data.", "next": "Run the phone layout check.",
+            "artifact": "chart.html", "verified": "Sample chart opened.",
+        })
+        (context / "resume.md").unlink()
+        (context / "implementation/demo.md").unlink()
+        restarted = Project(self.root, lambda: self.now)
+        self.assertEqual(restarted.next()["id"], action["id"])
+        self.assertIn("Run the phone layout check.", (context / "resume.md").read_text())
+        self.assertIn("chart.html", (context / "implementation/demo.md").read_text())
+        self.assertIn(receipt["input_id"], (context / "implementation/demo.md").read_text())
+
+    def test_stage_closure_publishes_distinct_handoffs_and_updates(self):
+        self.intake()
+        context = Path(self.root) / ".kiwi" / "context"
+        mockup_update = context / "updates/002-mockup.md"
+        before = mockup_update.read_bytes()
+        self.assertIn(b"From a sample input", before)
+        self.assertIn(b"Planned 1", (context / "status.md").read_bytes())
+        self.verify_demo()
+        self.finish("Ready to use")
+        self.action("complete")
+        self.assertEqual(mockup_update.read_bytes(), before)
+        self.assertIn("Ready to use", (context / "status.md").read_text())
+        self.assertIn("End-to-end regression checks", (context / "07-final-review.md").read_text())
+        self.assertEqual(len(list((context / "updates").glob("*.md"))), 7)
+
+    def test_documentation_write_failure_blocks_promotion_and_is_repairable(self):
+        self.submit("intake", {"hypothesis": "Check stock."})
+        self.submit("challenge", {
+            "direction": "proceed", "comparison": "Existing examples use a short list.",
+            "recommendation": "Show a list.", "evidence": ["Comparable designs"],
+        })
+        pending = self.action("mockup")
+        handoff = Path(self.root) / ".kiwi/context/02-mockup.md"
+        handoff.unlink()
+        handoff.mkdir()
+        result = {"artifact": "mock.html", "journey": "Read the stock list."}
+        with self.assertRaises(OSError):
+            self.project.record(pending["id"], result)
+        with self.assertRaises(OSError):
+            self.project.next()
+        handoff.rmdir()
+        receipt = self.project.record(pending["id"], result)
+        self.assertTrue(receipt["duplicate"])
+        self.assertTrue((Path(self.root) / receipt["one_pager"]).is_file())
+        self.action("plan")
+
+    def test_pending_mockup_question_delays_promotion_until_user_answer(self):
+        self.submit("intake", {"hypothesis": "Check stock."})
+        self.submit("challenge", {
+            "direction": "proceed", "comparison": "Similar tools show actions.", "recommendation": "Use a list.",
+            "evidence": ["Comparable example"],
+        })
+        recorded = self.submit("mockup", {
+            "artifact": "mock.html", "journey": "Check sample stock.", "question": "Is this a helpful list?",
+        })
+        self.assertNotIn("one_pager", recorded)
+        self.action("wait")
+        response = self.project.record("input", {
+            "type": "stage-answer", "target": "mockup", "text": "Yes.",
+            "message": "Yes. Keep the sort order as shown.",
+        })
+        self.assertTrue((Path(self.root) / response["one_pager"]).is_file())
+        self.assertIn(response["input_id"], (Path(self.root) / response["handoff"]).read_text())
+        self.action("plan")
 
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):

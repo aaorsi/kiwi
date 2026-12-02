@@ -52,7 +52,8 @@ def summary(state):
 
 
 def read_file(filename):
-    return sys.stdin.read() if filename == "-" else Path(filename).read_text(encoding="utf-8")
+    content = sys.stdin.buffer.read() if filename == "-" else Path(filename).read_bytes()
+    return content.decode("utf-8")
 
 
 def main(argv=None):
@@ -65,7 +66,7 @@ def main(argv=None):
     status.add_argument("--json", action="store_true", help="include full evidence and history")
     commands.add_parser("next", help="get or resume the next workflow action")
     record = commands.add_parser("record", help="submit an action result or new user input")
-    record.add_argument("action", help="ID from next, or input for a user message")
+    record.add_argument("action", help="ID from next, input for a user message, or checkpoint for unfinished work")
     record.add_argument("--file", required=True, help="JSON file, or - for stdin")
     args = parser.parse_args(argv)
     project = Project(args.project)

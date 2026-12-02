@@ -2,11 +2,16 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
+from .documents import (
+    DIRECTORY, add_update, capture_checkpoint, capture_input, documentation, handoff_for,
+    publish, render,
+)
 from .updates import apply_result, user_input
 from .workflow import ACTION_SKILLS, WorkflowError, new_project, next_action, object_value
 
@@ -49,71 +54,140 @@ class Project:
 
     def start(self, intent):
         state = new_project(intent)
+        documentation(state)
         with self.transaction(create=True) as database:
             if database.execute("SELECT 1 FROM project").fetchone():
                 raise WorkflowError("Project already exists")
             database.execute("INSERT INTO project VALUES (1, ?)", (json.dumps(state),))
-        return state
+        return self.status()
 
     @staticmethod
     def load(database):
         row = database.execute("SELECT state FROM project").fetchone()
         if row is None:
             raise WorkflowError("No project here. Run kiwi start first.")
-        return json.loads(row[0])
+        state = json.loads(row[0])
+        documentation(state)
+        return state
+
+    @staticmethod
+    def pending(database):
+        row = database.execute(
+            "SELECT id, action FROM actions WHERE status = 'pending'"
+        ).fetchone()
+        if row is None:
+            return None
+        action = json.loads(row[1])
+        action["skill"] = ACTION_SKILLS.get(action["kind"], "kiwi")
+        return {"id": row[0], **action}
+
+    def sync_documents(self, database, state, upcoming):
+        rows = database.execute(
+            "SELECT action, result FROM actions WHERE status = 'recorded' ORDER BY rowid"
+        )
+        receipts = [{**json.loads(action), "result": json.loads(result)} for action, result in rows]
+        files = render(state, upcoming, receipts)
+        publish(self.database.parent / "context", files)
+        return files
 
     def status(self):
         with self.transaction() as database:
-            return self.load(database)
+            state = self.load(database)
+            upcoming = self.pending(database) or next_action(state, self.clock())
+            self.sync_documents(database, state, upcoming)
+            return state
 
     def next(self):
         with self.transaction() as database:
             state = self.load(database)
-            pending = database.execute(
-                "SELECT id, action FROM actions WHERE status = 'pending'"
-            ).fetchone()
-            if pending:
-                action = json.loads(pending[1])
-                action["skill"] = ACTION_SKILLS.get(action["kind"], "kiwi")
-                return {"id": pending[0], **action}
-            proposed = next_action(state, self.clock())
-            if proposed["kind"] in ("wait", "complete"):
-                return proposed
-            action_id = uuid4().hex
-            database.execute(
-                "INSERT INTO actions VALUES (?, ?, 'pending', NULL)",
-                (action_id, json.dumps(proposed)),
-            )
-            return {"id": action_id, **proposed}
+            upcoming = self.pending(database)
+            if upcoming is None:
+                proposed = next_action(state, self.clock())
+                upcoming = proposed
+                if proposed["kind"] not in ("wait", "complete"):
+                    action_id = uuid4().hex
+                    database.execute(
+                        "INSERT INTO actions VALUES (?, ?, 'pending', NULL)",
+                        (action_id, json.dumps(proposed)),
+                    )
+                    upcoming = {"id": action_id, **proposed}
+            files = self.sync_documents(database, state, upcoming)
+            paths = {"resume": f"{DIRECTORY}/resume.md"}
+            if (handoff := handoff_for(upcoming)) in files:
+                paths["handoff"] = f"{DIRECTORY}/{handoff}"
+            return {**upcoming, "context": paths}
+
+    @staticmethod
+    def receipt(state, trigger, **metadata):
+        reply = {"recorded": True, **metadata}
+        for item in reversed(documentation(state)["updates"]):
+            if item["trigger"] == trigger:
+                reply["one_pager"] = f"{DIRECTORY}/{item['file']}"
+                reply["handoff"] = f"{DIRECTORY}/{item['handoff']}"
+                break
+        return reply
 
     def record(self, action_id, payload):
         payload = object_value(payload, "result")
-        result = json.dumps(payload, sort_keys=True)
         with self.transaction() as database:
             state = self.load(database)
-            if action_id == "input":
-                user_input(state, payload, self.clock())
-                self.save(database, state)
-                database.execute("UPDATE actions SET status = 'superseded' WHERE status = 'pending'")
-                return {"recorded": True}
-            row = database.execute(
-                "SELECT action, status, result FROM actions WHERE id = ?", (action_id,)
-            ).fetchone()
-            if row is None:
-                raise WorkflowError("Unknown action ID")
-            if row[1] == "recorded":
-                if row[2] != result:
-                    raise WorkflowError("Action already recorded with a different result")
-                return {"recorded": True, "duplicate": True}
-            if row[1] != "pending":
-                raise WorkflowError("Action was superseded. Run kiwi next to resume.")
-            apply_result(state, json.loads(row[0]), payload, self.clock())
+            reply = self.record_result(database, state, action_id, payload, self.clock())
+        self.status()
+        return reply
+
+    def record_result(self, database, state, action_id, payload, now):
+        if action_id == "checkpoint":
+            capture_checkpoint(state, self.pending(database), payload, now)
             self.save(database, state)
-            database.execute(
-                "UPDATE actions SET status = 'recorded', result = ? WHERE id = ?",
-                (result, action_id),
-            )
-            return {"recorded": True}
+            return {"recorded": True, "resume": f"{DIRECTORY}/resume.md"}
+        if action_id == "input":
+            return self.record_input(database, state, payload, now)
+        result = json.dumps(payload, sort_keys=True)
+        row = database.execute(
+            "SELECT action, status, result FROM actions WHERE id = ?", (action_id,)
+        ).fetchone()
+        if row is None:
+            raise WorkflowError("Unknown action ID")
+        if row[1] == "recorded":
+            if row[2] != result:
+                raise WorkflowError("Action already recorded with a different result")
+            return self.receipt(state, action_id, duplicate=True)
+        if row[1] != "pending":
+            raise WorkflowError("Action was superseded. Run kiwi next to resume.")
+        action = json.loads(row[0])
+        apply_result(state, action, payload, now)
+        add_update(state, action, payload, next_action(state, now), now, action_id)
+        self.save(database, state)
+        database.execute(
+            "UPDATE actions SET status = 'recorded', result = ? WHERE id = ?",
+            (result, action_id),
+        )
+        return self.receipt(state, action_id)
+
+    def record_input(self, database, state, payload, now):
+        entries = documentation(state)["inputs"]
+        message_id = payload.get("message_id")
+        fingerprint = sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+        if message_id:
+            for item in entries:
+                if item.get("message_id") == message_id:
+                    if item["receipt"] != fingerprint:
+                        raise WorkflowError("Message ID already recorded with different input")
+                    return self.receipt(state, item["id"], input_id=item["id"], duplicate=True)
+        upcoming = self.pending(database) or next_action(state, now)
+        if payload.get("type") != "note":
+            user_input(state, payload, now)
+            database.execute("UPDATE actions SET status = 'superseded' WHERE status = 'pending'")
+        entry = capture_input(state, payload, upcoming, now)
+        if message_id:
+            entry["receipt"] = fingerprint
+        if payload.get("type") == "stage-answer":
+            kind = payload["target"]
+            if kind in ("challenge", "mockup") and state["lifecycle"].get(kind):
+                action = {"kind": kind, "target": None}
+                add_update(state, action, {}, next_action(state, now), now, entry["id"])
+        self.save(database, state)
+        return self.receipt(state, entry["id"], input_id=entry["id"])
 
     @staticmethod
     def save(database, state):

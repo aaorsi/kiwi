@@ -1,0 +1,22 @@
+{
+  "name": "kiwi",
+  "version": "0.2.0",
+  "description": "Run a Rapid Learning Cycles workflow from idea to verified delivery.",
+  "author": {
+    "name": "aaorsi",
+    "url": "https://github.com/aaorsi"
+  },
+  "homepage": "https://github.com/aaorsi/kiwi",
+  "repository": "https://github.com/aaorsi/kiwi",
+  "skills": "./.agents/skills",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Kiwi",
+    "shortDescription": "Keep intent, work iteratively.",
+    "longDescription": "Challenge the design with evidence, show an early mockup, and deliver verified phases with handoffs and one-page updates.",
+    "developerName": "aaorsi",
+    "category": "Productivity",
+    "capabilities": ["Workflow handoffs", "Project updates"],
+    "defaultPrompt": "$kiwi:kiwi Start or resume a learning cycle for this project."
+  }
+}

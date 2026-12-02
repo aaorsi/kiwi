@@ -6,7 +6,19 @@ Commands accept `--project <directory>` before the verb. Files use UTF-8. A file
 - `kiwi status` prints a compact handoff. Add `--json` to inspect evidence and IDs.
 - `kiwi next` returns an action, its target, and the skill that handles it. `complete` and `wait` have no action ID.
 - `kiwi record <id> --file -` accepts a JSON object. Retrying the same result is safe.
-- `kiwi record input --file -` records a new user message. It supersedes the pending action so routing can respond to the new information. Consult the workspace and reuse completed work when reissuing an action.
+- `kiwi record input --file -` records a new user message. It supersedes the pending action so routing can respond to the new information. Consult the workspace and reuse completed work when reissuing an action. Use `type: note` to log user input without changing the pending action.
+
+## Session documents and checkpoints
+
+`status` and `next` regenerate missing context files from SQLite. `next` returns `context.resume` and the relevant handoff path when available. Stage-completion receipts return the historical `one_pager` and the AI `handoff`, both relative to the target repository. Show the one-pager to the user. When a stage is awaiting user input, its handoff can exist before its one-pager.
+
+Use `kiwi record checkpoint --file -` to retain unfinished work without closing its action:
+
+```json
+{"action":"ID from next","summary":"The sample chart renders.","artifact":"src/chart.html","verified":"Opened the sample chart.","next":"Run the narrow viewport check."}
+```
+
+`artifact`, `verified`, and `blocker` are optional. The checkpoint stays attached to the pending action and appears in `resume.md`.
 
 ## Action results
 
@@ -63,17 +75,17 @@ Pre-existing project records follow their original action contract. Legacy intak
 
 ## User input
 
-Use actual user messages as the source. A broad assent does not itself revise intent or delegate a specific choice.
+Send the full user message in `message` exactly as it arrived, including whitespace and formatting. Store extracted `text`, `choice`, and `rationale` separately when needed for routing. If `message` is omitted, Kiwi uses `text`; use that shortcut only when `text` is the complete user message. When a stable `message_id` is available, include it to make retries safe. A broad assent applies to the proposal discussed in that exchange.
 
 ```json
 {"type":"stage-answer","target":"intake","text":"I reorder during the Monday shift change."}
 {"type":"stage-answer","target":"challenge","text":"Use an item action list, as in the example."}
 {"type":"stage-answer","target":"mockup","text":"Show quantities before the action list.","redo_mockup":true}
 {"type":"answer","target":"forecast-horizon","text":"I reorder every Monday."}
-{"type":"decision","target":"model","choice":"Use the baseline","rationale":"Easier to explain","evidence":[],"revisit_if":"Backtest error exceeds the agreed threshold"}
+{"type":"decision","target":"model","message":"Let’s use the baseline. It is easier to explain.","choice":"Use the baseline","rationale":"Easier to explain","evidence":[],"revisit_if":"Backtest error exceeds the agreed threshold"}
 {"type":"decision","target":"model","delegate":true,"text":"You can decide which model to use."}
 {"type":"revise-intent","text":"The tool also needs to expose stockout risk.","reopen":["model"]}
 {"type":"feedback","id":"first-demo","artifact":"demo URL or commit","slice":"forecast","text":"Show uncertainty too.","authorized":true}
 ```
 
-Each line above is a separate submission. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
+Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
