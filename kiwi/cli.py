@@ -16,6 +16,10 @@ def summary(state):
         "# Kiwi project",
         f"Original intent: {state['intent']}",
     ]
+    if "mode" in state:
+        lines.append(f"Project mode: {state['mode']}")
+    if codebase := state.get("codebase"):
+        lines.append(f"Codebase: {codebase['summary']}")
     if hypothesis:
         lines.append(f"Core hypothesis ({hypothesis['source']}): {hypothesis['text']}")
     lifecycle = state.get("lifecycle")
@@ -62,6 +66,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("start", help="start from the user's original intent")
     start.add_argument("--intent-file", required=True, help="UTF-8 text file, or - for stdin")
+    start.add_argument("--mode", choices=("new", "existing"), default="new",
+                       help="use existing to review a codebase before design")
     status = commands.add_parser("status", help="display the current project state")
     status.add_argument("--json", action="store_true", help="include full evidence and history")
     commands.add_parser("next", help="get or resume the next workflow action")
@@ -72,7 +78,7 @@ def main(argv=None):
     project = Project(args.project)
     try:
         if args.command == "start":
-            result = project.start(read_file(args.intent_file))
+            result = project.start(read_file(args.intent_file), mode=args.mode)
         elif args.command == "status":
             result = project.status()
             if not args.json:

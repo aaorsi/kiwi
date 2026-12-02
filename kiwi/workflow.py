@@ -7,9 +7,11 @@ class WorkflowError(ValueError):
     """A submission could not be applied to the project."""
 
 
-def new_project(intent):
+def new_project(intent, mode="new"):
     return {
         "intent": statement(intent, "intent"),
+        "mode": choice(mode, ("new", "existing"), "project mode"),
+        "codebase": None,
         "hypotheses": [],
         "slices": {},
         "decisions": {},
@@ -72,6 +74,7 @@ def lookup(state, collection, key):
 
 
 ACTION_SKILLS = {
+    "codebase-review": "kiwi-codebase",
     "intake": "kiwi-clarify",
     "ask": "kiwi-clarify",
     "challenge": "kiwi-research",
@@ -179,6 +182,8 @@ def next_action(state, now):
             return review_wait
     if state["completion"]:
         return review_wait or action("complete", state["completion"])
+    if state.get("mode") == "existing" and state.get("codebase") is None:
+        return action("codebase-review", "Understand the current codebase before clarifying the extension.")
     lifecycle = state.get("lifecycle")
     if lifecycle:
         upcoming = before_delivery(lifecycle)

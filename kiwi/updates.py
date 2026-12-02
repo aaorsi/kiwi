@@ -209,10 +209,34 @@ def checkpoint(state, kind, payload):
     lifecycle.setdefault("reviews", []).append(record)
 
 
+def codebase_context(payload):
+    evidence = payload.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        raise WorkflowError("Codebase review requires evidence from at least one repository file")
+    sources = []
+    for entry in evidence:
+        entry = object_value(entry, "codebase evidence")
+        sources.append({
+            "path": statement(entry.get("path"), "repository file path"),
+            "observation": statement(entry.get("observation"), "observation from file"),
+        })
+    return {
+        "summary": statement(payload.get("summary"), "codebase summary"),
+        "related_flow": statement(payload.get("related_flow"), "existing behavior relevant to the extension"),
+        "entry_points": text_list(payload.get("entry_points"), "entry points"),
+        "constraints": text_list(payload.get("constraints"), "constraints"),
+        "verification": text_list(payload.get("verification"), "verification commands or results"),
+        "unknowns": text_list(payload.get("unknowns"), "remaining unknowns"),
+        "evidence": sources,
+    }
+
+
 def apply_result(state, action, payload, now):
     kind, target = action["kind"], action["target"]
     lifecycle = state.get("lifecycle")
-    if lifecycle and kind in ("intake", "challenge", "mockup"):
+    if kind == "codebase-review":
+        state["codebase"] = codebase_context(payload)
+    elif lifecycle and kind in ("intake", "challenge", "mockup"):
         early_stage(state, kind, payload)
     elif lifecycle and kind in ("review", "harden", "final-review"):
         checkpoint(state, kind, payload)

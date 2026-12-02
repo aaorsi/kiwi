@@ -2,7 +2,7 @@
 
 Commands accept `--project <directory>` before the verb. Files use UTF-8. A filename of `-` reads standard input. Shell heredocs should use a quoted delimiter.
 
-- `kiwi start --intent-file -` stores the original user message.
+- `kiwi start --mode new --intent-file -` stores the original user message and starts clarification. Use `--mode existing` to start with the codebase review. Leaving out the mode keeps the default `new` behavior.
 - `kiwi status` prints a compact handoff. Add `--json` to inspect evidence and IDs.
 - `kiwi next` returns an action, its target, and the skill that handles it. `complete` and `wait` have no action ID.
 - `kiwi record <id> --file -` accepts a JSON object. Retrying the same result is safe.
@@ -24,6 +24,7 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 
 | Action | Result object |
 |---|---|
+| codebase-review | `{"summary":"What runs today","related_flow":"Where the requested change meets the code","entry_points":["Relevant entry point"],"constraints":["Behavior or convention to preserve"],"verification":["Test command and whether it was run"],"unknowns":[],"evidence":[{"path":"src/app.py","observation":"Main application entry point"}]}` Evidence paths must point to files in the target repository. |
 | intake | `{"hypothesis":"Revisable interpretation of the user's intent"}`, with optional `assumptions`. To ask a consequential early question, return `{"question":"Exact question shown to the user"}` and resume intake after the reply. |
 | challenge | `{"direction":"proceed","comparison":"How the proposed direction compares with precedent","recommendation":"What to do and why","evidence":["Source link or concrete search result"]}`. Use `"direction":"ask"` with `question` when a material concept choice belongs to the user. |
 | mockup | `{"artifact":"Nonfunctional mockup path or URL","journey":"Representative end-to-end journey illustrated"}`, plus `question` when the mockup depends on a user decision. |

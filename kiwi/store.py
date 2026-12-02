@@ -52,8 +52,8 @@ class Project:
         finally:
             database.close()
 
-    def start(self, intent):
-        state = new_project(intent)
+    def start(self, intent, *, mode="new"):
+        state = new_project(intent, mode)
         documentation(state)
         with self.transaction(create=True) as database:
             if database.execute("SELECT 1 FROM project").fetchone():
@@ -157,6 +157,8 @@ class Project:
             raise WorkflowError("Action was superseded. Run kiwi next to resume.")
         action = json.loads(row[0])
         apply_result(state, action, payload, now)
+        if action["kind"] == "codebase-review":
+            self.validate_evidence_paths(state["codebase"]["evidence"])
         add_update(state, action, payload, next_action(state, now), now, action_id)
         self.save(database, state)
         database.execute(
@@ -164,6 +166,14 @@ class Project:
             (result, action_id),
         )
         return self.receipt(state, action_id)
+
+    def validate_evidence_paths(self, evidence):
+        root = self.database.parent.parent.resolve()
+        for item in evidence:
+            path = Path(item["path"])
+            target = (root / path).resolve()
+            if path.is_absolute() or not target.is_relative_to(root) or not target.is_file():
+                raise WorkflowError(f"Codebase evidence must point to a file in this project: {path}")
 
     def record_input(self, database, state, payload, now):
         entries = documentation(state)["inputs"]

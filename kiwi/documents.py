@@ -9,6 +9,7 @@ from .workflow import WorkflowError, statement
 
 DIRECTORY = ".kiwi/context"
 STAGES = {
+    "codebase": ("00-codebase-context.md", "Existing codebase"),
     "design": ("01-intent-and-design.md", "Ideation, design, and challenge"),
     "mockup": ("02-mockup.md", "Mockup"),
     "plan": ("03-delivery-plan.md", "Plan"),
@@ -18,6 +19,8 @@ STAGES = {
     "final-review": ("07-final-review.md", "Final review"),
 }
 ACTION_STAGES = {
+    "codebase-review": "codebase",
+    "codebase": ("00-codebase-context.md", "Existing codebase"),
     "intake": "design", "challenge": "design", "mockup": "mockup", "plan": "plan",
     "implement": "implement", "review": "review", "harden": "harden", "final-review": "final-review",
 }
@@ -115,6 +118,7 @@ def add_update(state, action, payload, upcoming, now, trigger):
         return None
 
     changes = {
+        "codebase-review": lambda: state["codebase"]["summary"],
         "intake": lambda: state["hypotheses"][-1]["text"],
         "challenge": lambda: design["challenge"]["comparison"],
         "mockup": lambda: design["mockup"]["journey"],
@@ -236,6 +240,7 @@ def one_pager(update, *, handoff_prefix=None):
 def handoff(state, stage, target, records, checkpoints):
     lifecycle = state.get("lifecycle") or {}
     sections = {
+        "codebase": lambda: {"inventory": state.get("codebase")},
         "design": lambda: {
             "hypotheses": state["hypotheses"], "assumptions": state.get("assumptions", []),
             "challenge": lifecycle.get("challenge"),
@@ -269,7 +274,12 @@ def handoff(state, stage, target, records, checkpoints):
         f"[Verbatim input log]({prefix}inputs.md) · [Decisions and knowledge gaps]({prefix}learning.md)"
         f" · [Review and revision log]({prefix}revisions.md)",
     ]
-    inputs = [entry for entry in documentation(state)["inputs"] if entry["stage"] == stage]
+    if state.get("codebase") and stage != "codebase":
+        lines.append(f"[Existing codebase context]({prefix}{STAGES['codebase'][0]})")
+    inputs = [
+        entry for entry in documentation(state)["inputs"]
+        if entry["stage"] == stage or (stage == "codebase" and entry["type"] == "intent")
+    ]
     if inputs:
         lines.append("Stage input: " + ", ".join(
             f"[{entry['id']}]({prefix}inputs.md#{entry['id']})" for entry in inputs
@@ -388,6 +398,8 @@ def resume(state, upcoming, files, saved):
         paths.extend([latest["handoff"], "status.md"])
     if upcoming["kind"] == "implement":
         paths.append(STAGES["plan"][0])
+    if state.get("codebase"):
+        paths.append(STAGES["codebase"][0])
     paths.extend(["learning.md", "revisions.md", "inputs.md"])
     links = [f"- [{path}]({path})" for path in dict.fromkeys(paths) if path in files]
     lines.extend(["## Read for this action", *links])

@@ -586,6 +586,58 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(list(self.project.status()["slices"]), ["demo"])
         self.action("implement", "demo")
 
+    def test_existing_project_reviews_code_before_intake_and_retains_handoff(self):
+        with TemporaryDirectory() as target:
+            root = Path(target)
+            (root / "app.py").write_text("def forecast():\n    return [1, 2, 3]\n")
+            project = Project(root, lambda: self.now)
+            project.start("Add an export to the forecast.", mode="existing")
+            pending = project.next()
+            self.assertEqual(pending["kind"], "codebase-review")
+            self.assertEqual(pending["skill"], "kiwi-codebase")
+            self.assertEqual(Project(root, lambda: self.now).next()["id"], pending["id"])
+            review = {
+                "summary": "A small Python app returns deterministic forecasts.",
+                "related_flow": "CSV export would use the output from forecast().",
+                "entry_points": ["app.py · forecast()"],
+                "constraints": ["Preserve the existing API response."],
+                "verification": ["Tests identified but not run."],
+                "unknowns": ["Whether the export should reuse the current response."],
+                "evidence": [{"path": "app.py", "observation": "forecast() returns a list."}],
+            }
+            receipt = project.record(pending["id"], review)
+            self.assertIn("Existing codebase", receipt["one_pager_text"])
+            self.assertEqual(project.next()["kind"], "intake")
+            context = root / ".kiwi/context"
+            self.assertIn("CSV export", (context / "00-codebase-context.md").read_text())
+            self.assertIn("00-codebase-context.md", (context / "01-intent-and-design.md").read_text())
+            self.assertIn("00-codebase-context.md", (context / "resume.md").read_text())
+
+    def test_existing_review_rejects_unverified_or_out_of_project_evidence(self):
+        with TemporaryDirectory() as target:
+            project = Project(target, lambda: self.now)
+            project.start("Extend the codebase.", mode="existing")
+            action = project.next()
+            review = {
+                "summary": "Fixture application.",
+                "related_flow": "Relevant code path.",
+                "entry_points": [], "constraints": [], "verification": [], "unknowns": [],
+            }
+            with self.assertRaisesRegex(WorkflowError, "requires evidence"):
+                project.record(action["id"], review)
+            for path in ("missing.py", "../app.py", str(Path(__file__).resolve())):
+                with self.subTest(path=path), self.assertRaisesRegex(WorkflowError, "file in this project"):
+                    project.record(action["id"], {
+                        **review, "evidence": [{"path": path, "observation": "A file."}],
+                    })
+            self.assertEqual(project.next()["id"], action["id"])
+            self.assertIsNone(project.status()["codebase"])
+
+    def test_new_project_starts_at_intake_without_codebase_scan(self):
+        self.assertEqual(self.project.status()["mode"], "new")
+        self.action("intake")
+        self.assertFalse((Path(self.root) / ".kiwi/context/00-codebase-context.md").exists())
+
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):
             return subprocess.run(
