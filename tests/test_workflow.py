@@ -12,7 +12,10 @@ from kiwi.workflow import WorkflowError
 
 
 def slice_plan(outcome, check, depends_on=()):
-    return {"outcome": outcome, "checks": [check], "depends_on": list(depends_on)}
+    return {
+        "outcome": outcome, "checks": [check], "depends_on": list(depends_on),
+        "prototype": f"Run the phase artifact and confirm: {check}",
+    }
 
 
 class ProjectTest(unittest.TestCase):
@@ -33,16 +36,38 @@ class ProjectTest(unittest.TestCase):
         action = self.action(kind, target)
         return self.project.record(action["id"], payload)
 
+    def prepare_design(self):
+        self.submit("intake", {"hypothesis": "A planner can use a forecast when deciding what to reorder."})
+        self.submit("challenge", {
+            "direction": "proceed",
+            "comparison": "A forecast-only view fits the initial goal.",
+            "recommendation": "Keep the proposed direction.",
+            "evidence": ["Reviewed two comparable tools."],
+        })
+        self.submit("mockup", {"artifact": "mock.html", "journey": "From a sample input to reorder guidance."})
+
     def intake(self, **extras):
-        self.submit("intake", {
-            "hypothesis": "A planner can use a forecast when deciding what to reorder.",
+        self.prepare_design()
+        self.submit("plan", {
             "slices": {"demo": slice_plan("See a projection", "Chart renders")},
             **extras,
         })
 
+    def finish(self, summary):
+        self.submit("review", {
+            "status": "pass", "summary": "Main flow matches the mockup.", "evidence": ["Walkthrough"],
+        })
+        self.submit("harden", {
+            "status": "pass", "summary": "Empty data fallback checked.",
+            "evidence": ["Empty input check"], "cases": ["Empty input displays guidance."],
+        })
+        self.submit("final-review", {
+            "status": "pass", "summary": summary, "evidence": ["End-to-end regression checks"],
+        })
+
     def verify_demo(self, artifact="demo.html"):
         self.submit("implement", {
-            "status": "verified", "artifact": artifact,
+            "status": "verified", "artifact": artifact, "prototype_evidence": "Open the demo.",
             "verification": {"Chart renders": "Opened a sample projection."},
         }, "demo")
 
@@ -60,13 +85,13 @@ class ProjectTest(unittest.TestCase):
             },
             gaps={
                 "quick-mock": {"decision": "display", "question": "Can we show a week?",
-                               "method": "prototype"},
+                               "method": "spike"},
                 "backtest": {"decision": "model", "question": "What is the backtest error?",
                              "method": "research"},
             },
             cycle={"gaps": ["quick-mock"], "minutes": 30},
         )
-        self.submit("prototype", {
+        self.submit("spike", {
             "finding": "A week fits on screen.", "artifact": "mock.html", "evidence": ["Preview"],
         }, "quick-mock")
         self.submit("close-cycle", {"summary": "One week fits."})
@@ -93,10 +118,10 @@ class ProjectTest(unittest.TestCase):
             "revisit_if": "Out-of-sample error increases.",
         }, "model")
         self.submit("implement", {
-            "status": "verified", "artifact": "release.html",
+            "status": "verified", "artifact": "release.html", "prototype_evidence": "Open the release.",
             "verification": {"Error displays": "Opened release with sample data."},
         }, "release")
-        self.submit("plan", {"finish": "Demo and release verified."})
+        self.finish("Demo and release verified.")
         self.action("complete")
         state = self.project.status()
         self.assertEqual(state["intent"], "I need to know what to reorder on Monday.\n")
@@ -121,7 +146,7 @@ class ProjectTest(unittest.TestCase):
         self.submit("open-cycle", {"minutes": 60})
         self.submit("ask", {"question": "When do you reorder?"}, "schedule")
         self.submit("implement", {
-            "status": "verified", "artifact": "csv.py", "verification": {"CSV opens": "Test passes"},
+            "status": "verified", "artifact": "csv.py", "prototype_evidence": "Run csv.py.", "verification": {"CSV opens": "Test passes"},
         }, "data")
         self.action("wait")
         self.project = Project(self.root, lambda: self.now)
@@ -144,7 +169,7 @@ class ProjectTest(unittest.TestCase):
                 "hypothesis": "Uncommitted", "slices": {"demo": slice_plan("Demo", "Works", ("x",))},
             })
         self.assertEqual(self.project.status()["hypotheses"], [])
-        payload = {"hypothesis": "Show a forecast", "slices": {"demo": slice_plan("Demo", "Works")}}
+        payload = {"hypothesis": "Show a forecast"}
         with ThreadPoolExecutor(max_workers=2) as executor:
             receipts = list(executor.map(lambda _: self.project.record(action["id"], payload), range(2)))
         self.assertEqual(sum(item.get("duplicate", False) for item in receipts), 1)
@@ -152,7 +177,7 @@ class ProjectTest(unittest.TestCase):
             self.project.record(action["id"], {"hypothesis": "Different"})
         self.assertEqual(len(self.project.status()["hypotheses"]), 1)
 
-    def test_prototype_can_defer_judgment_and_request_feedback(self):
+    def test_spike_can_defer_judgment_and_request_feedback(self):
         self.intake(
             decisions={
                 "display": {"question": "Which display?", "owner": "agent", "before": ["demo"],
@@ -160,11 +185,11 @@ class ProjectTest(unittest.TestCase):
             },
             gaps={
                 "reaction": {"decision": "display", "question": "Does the user spot the cue?",
-                             "method": "prototype"},
+                             "method": "spike"},
             },
         )
         self.submit("open-cycle", {"minutes": 30})
-        self.submit("prototype", {
+        self.submit("spike", {
             "defer": "A person still needs to try the mock.",
             "artifact": "mock.html",
             "evidence": ["The status has an explicit label."],
@@ -203,7 +228,7 @@ class ProjectTest(unittest.TestCase):
     def test_feedback_reopens_completed_slice(self):
         self.intake()
         self.verify_demo()
-        self.submit("plan", {"finish": "First demo complete."})
+        self.finish("First demo complete.")
         self.project.record("input", {
             "type": "feedback", "id": "rendering", "slice": "demo",
             "artifact": "demo.html", "text": "The chart is blank.",
@@ -217,7 +242,7 @@ class ProjectTest(unittest.TestCase):
     def test_unapproved_scope_preserves_completed_plan(self):
         self.intake()
         self.verify_demo()
-        self.submit("plan", {"finish": "Demo complete."})
+        self.finish("Demo complete.")
         self.project.record("input", {
             "type": "feedback", "id": "new-feature", "slice": "demo",
             "artifact": "demo.html", "text": "Could a later version support alerts?",
@@ -231,6 +256,122 @@ class ProjectTest(unittest.TestCase):
         self.project.record(action["id"], {"status": "scope-change", "reason": "New behavior"})
         self.action("complete")
         self.assertNotIn("alert", self.project.status()["slices"])
+
+    def test_challenge_waits_for_a_material_design_pivot_before_mockup(self):
+        self.submit("intake", {"question": "What happens just before Monday's reorder?"})
+        self.assertEqual(self.action("wait")["blocked_by"], ["intake"])
+        self.project.record("input", {"type": "stage-answer", "target": "intake", "text": "I count stock."})
+        self.submit("intake", {"hypothesis": "A planner needs reorder guidance after counting stock."})
+        self.submit("challenge", {
+            "direction": "ask",
+            "comparison": "Comparable tools give a short action list.",
+            "recommendation": "Consider an action list instead of a forecast chart.",
+            "evidence": ["Comparable design evidence"],
+            "question": "Which would help more after counting, a chart or an action list?",
+        })
+        self.assertEqual(self.action("wait")["blocked_by"], ["challenge"])
+        self.project.record("input", {"type": "stage-answer", "target": "challenge", "text": "Use an action list."})
+        self.submit("mockup", {
+            "artifact": "first.html", "journey": "Count stock, then see a list.",
+            "question": "Does it help to see item quantities here?",
+        })
+        self.assertEqual(self.action("wait")["blocked_by"], ["mockup"])
+        self.project.record("input", {
+            "type": "stage-answer", "target": "mockup", "text": "Show quantities first.", "redo_mockup": True,
+        })
+        self.submit("mockup", {"artifact": "second.html", "journey": "See quantities, then act."})
+        self.action("plan")
+        state = self.project.status()
+        self.assertEqual(state["slices"], {})
+        self.assertEqual(state["lifecycle"]["mockup"]["artifact"], "second.html")
+        self.assertEqual(len(state["lifecycle"]["mockups"]), 2)
+
+    def test_optional_mockup_feedback_can_restart_the_mockup_before_planning(self):
+        self.prepare_design()
+        superseded_plan = self.action("plan")
+        self.project.record("input", {
+            "type": "feedback", "id": "journey", "artifact": "mock.html",
+            "text": "I need to see the quantity before the recommendation.",
+        })
+        with self.assertRaisesRegex(WorkflowError, "superseded"):
+            self.project.record(superseded_plan["id"], {})
+        self.submit("triage", {"status": "correction", "reason": "The journey omitted a required step."},
+                    "journey")
+        self.action("mockup")
+
+    def test_revised_intent_before_planning_reopens_the_design_challenge(self):
+        self.prepare_design()
+        self.project.record("input", {
+            "type": "revise-intent", "text": "The warehouse manager, rather than a planner, needs alerts.",
+        })
+        self.action("challenge")
+        self.assertEqual(len(self.project.status()["lifecycle"]["challenges"]), 1)
+
+    def test_requires_a_phase_prototype_and_runs_reviews_in_order(self):
+        self.prepare_design()
+        plan = self.action("plan")
+        with self.assertRaisesRegex(WorkflowError, "phase demonstration"):
+            self.project.record(plan["id"], {
+                "slices": {"demo": {"outcome": "Show a chart", "checks": ["Chart renders"]}},
+            })
+        self.project.record(plan["id"], {"slices": {"demo": slice_plan("Show a chart", "Chart renders")}})
+        delivery = self.action("implement", "demo")
+        with self.assertRaisesRegex(WorkflowError, "planned prototype"):
+            self.project.record(delivery["id"], {
+                "status": "verified", "artifact": "demo.html", "verification": {"Chart renders": "Opened"},
+            })
+        self.verify_demo()
+        self.finish("Ready")
+        self.action("complete")
+        history = self.project.status()["lifecycle"]["reviews"]
+        self.assertEqual([entry["stage"] for entry in history], ["review", "harden", "final-review"])
+
+    def test_review_rework_runs_through_verification_and_hardening_again(self):
+        self.intake()
+        self.verify_demo()
+        self.submit("review", {
+            "status": "rework", "summary": "Chart fails on the main sample.",
+            "evidence": ["Main flow playback"], "reopen_slices": ["demo"],
+        })
+        self.verify_demo("fixed.html")
+        self.finish("Ready")
+        self.action("complete")
+        self.assertEqual(len(self.project.status()["lifecycle"]["reviews"]), 4)
+
+    def test_legacy_state_resumes_existing_actions(self):
+        with self.project.transaction() as database:
+            state = self.project.load(database)
+            state.pop("lifecycle")
+            self.project.save(database, state)
+        self.submit("intake", {
+            "hypothesis": "Show a chart.",
+            "slices": {"demo": {"outcome": "Show a chart.", "checks": ["Chart renders"]}},
+            "decisions": {
+                "chart": {"question": "Is a chart viable?", "owner": "agent", "before": ["demo"],
+                          "deadline": "Before implementation"},
+            },
+            "gaps": {"try-chart": {"decision": "chart", "question": "Does it render?", "method": "prototype"}},
+        })
+        self.submit("open-cycle", {"minutes": 30})
+        pending = self.action("prototype", "try-chart")
+        with self.project.transaction() as database:
+            stored = {key: value for key, value in pending.items() if key != "id"}
+            stored["skill"] = "kiwi-prototype"
+            database.execute("UPDATE actions SET action = ? WHERE id = ?",
+                             (json.dumps(stored), pending["id"]))
+        self.assertEqual(self.project.next()["skill"], "kiwi-implement")
+        self.project.record(pending["id"], {
+            "artifact": "old-prototype.html", "finding": "Chart rendered", "evidence": ["Opened HTML"],
+        })
+        self.submit("close-cycle", {"summary": "Chart rendered."})
+        self.submit("decide", {
+            "choice": "Chart", "rationale": "It rendered", "revisit_if": "Data shape changes.",
+        }, "chart")
+        self.submit("implement", {
+            "status": "verified", "artifact": "demo.html", "verification": {"Chart renders": "Opened"},
+        }, "demo")
+        self.submit("plan", {"finish": "Legacy run complete."})
+        self.action("complete")
 
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):

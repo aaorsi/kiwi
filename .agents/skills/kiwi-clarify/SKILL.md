@@ -5,7 +5,9 @@ description: Elicit the user's product intent and ask decision-relevant question
 
 # Clarify intent
 
-For intake, preserve the original statement and propose a short Core Hypothesis describing the user, desired outcome, and purpose. Identify the first visible slice and which decisions would change it. Label inferred details as assumptions and make them easy to revise.
+For intake, preserve the original statement and propose a short Core Hypothesis describing the user, desired outcome, and purpose. Identify the central journey and what success looks like. Capture the context before the separate, evidence-backed design challenge. Label inferred details as assumptions and make them easy to revise.
+
+Reflect the goal in plain language and keep your assessment separate. If a premise seems shaky, name it as an assumption and ask for an example or evidence that would clarify it. Use wording that leaves room for the user's idea to work. Carry consequential concerns into the design challenge so they can be investigated.
 
 Before asking, identify what plausible answers would change and whether that choice is due. Check prior answers, the repo, and what could be learned by trying a mock. Defer low-impact edge cases to the slice they affect. One consequential question per turn is a useful default, with more room when the user wants to explore.
 

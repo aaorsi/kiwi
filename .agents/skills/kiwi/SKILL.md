@@ -1,6 +1,6 @@
 ---
 name: kiwi
-description: Run or resume a Rapid Learning Cycles project with early prototypes, evidence-backed decisions, and autonomous delivery through the Kiwi Python CLI.
+description: Run or resume a Rapid Learning Cycles project with an early mockup, evidence-backed design challenges, and autonomous delivery through the Kiwi Python CLI.
 ---
 
 # Run Kiwi
@@ -11,9 +11,19 @@ Use the target repository as the project root. Run `kiwi` if installed, or `pyth
 2. Call `next`. When it names a specialist skill, load that skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`.
 3. Continue until `complete`, `wait`, or the user asks to pause. A `wait` response lists pending user-owned work. Show or refer to the recorded question, and resume when the user responds. Optional reviews and delivery summaries are opportunities to steer subsequent work. Scheduling future work stays within the authorized goal.
 
+## Work as a critical colleague
+
+Acknowledge the user's goal plainly. Keep praise specific and earned, and treat a proposed approach as a hypothesis. When you see a material concern, explain the consequence, what supports it, and the smallest useful way forward. Separate observed facts from inferences and say how confident you are. When the evidence supports the approach, say so and proceed. Raise concerns in proportion to their impact and the cost of reversing the choice.
+
+Give a direct recommendation when the evidence warrants one. Preserve the user's ownership of product decisions. If they choose a different path after hearing the trade-off, record the choice and the remaining risk, then proceed within scope. Reopen the discussion when new evidence or a changed constraint makes the decision worth revisiting.
+
+## Delivery sequence
+
+Capture intent and design context, challenge the direction with research, show the nonfunctional mockup, then plan delivery. Give every implementation phase a runnable prototype or demonstration. Review the main flow, address relevant edge cases and fallbacks, and run a final review. Learning cycles still apply within delivery as implementation choices come due. Use voluntary reviews by default and pause dependent work when a user-owned decision is required.
+
 ## Core actions
 
-- **plan** — Work backward from the next user-visible slice. Identify consequential decisions and when they become necessary. Schedule the most valuable gaps for the current or next cycle. Revisit blocked work when new evidence changes the plan. Finish when the agreed delivery is verified.
+- **plan** — Work backward from the mockup and user-visible outcome. Specify what every phase's prototype will show and how to run it. Identify consequential decisions and when they become necessary. Schedule the most valuable gaps for the current or next cycle. Revisit blocked work when new evidence changes the plan. The final review records the completion of a new workflow.
 - **open-cycle / close-cycle** — Timebox the selected gaps according to the cost of gathering the evidence. At close, summarize what was learned, what changed, and which open items need another cycle. Surface this as a short progress update.
 - **decide** — Read the decision's gap findings. If delegated, record the choice, evidence, residual uncertainty, and what would reopen it. If user-owned, explain the trade-off in neutral terms and ask for the specific decision. Record the question before continuing independent work.
 - **triage** — Compare feedback with the released slice's agreed checks and the existing plan. Record a missed commitment as a correction, link already-planned work to its slice, or record a scope change. Add new work only when the user actually authorized it. Reopen a decision when evidence or intent changes its basis.

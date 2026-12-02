@@ -8,7 +8,7 @@ import sqlite3
 from uuid import uuid4
 
 from .updates import apply_result, user_input
-from .workflow import WorkflowError, new_project, next_action, object_value
+from .workflow import ACTION_SKILLS, WorkflowError, new_project, next_action, object_value
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project (
@@ -73,7 +73,9 @@ class Project:
                 "SELECT id, action FROM actions WHERE status = 'pending'"
             ).fetchone()
             if pending:
-                return {"id": pending[0], **json.loads(pending[1])}
+                action = json.loads(pending[1])
+                action["skill"] = ACTION_SKILLS.get(action["kind"], "kiwi")
+                return {"id": pending[0], **action}
             proposed = next_action(state, self.clock())
             if proposed["kind"] in ("wait", "complete"):
                 return proposed

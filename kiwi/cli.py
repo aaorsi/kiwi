@@ -18,6 +18,15 @@ def summary(state):
     ]
     if hypothesis:
         lines.append(f"Core hypothesis ({hypothesis['source']}): {hypothesis['text']}")
+    lifecycle = state.get("lifecycle")
+    if lifecycle:
+        if mockup := lifecycle["mockup"]:
+            lines.append(f"Mockup: {mockup['artifact']}")
+        for kind in ("review", "harden", "final-review"):
+            if lifecycle[kind]:
+                lines.append(f"{kind}: {lifecycle[kind]['summary']}")
+        if lifecycle["discussion"] and lifecycle["discussion"][-1]["answer"] is None:
+            lines.append(f"Waiting: {lifecycle['discussion'][-1]['question']}")
     if state["cycles"]:
         cycle = state["cycles"][-1]
         if cycle["closed_at"]:

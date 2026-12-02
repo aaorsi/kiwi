@@ -1,10 +1,16 @@
 ---
 name: kiwi-implement
-description: Build and verify a ready Kiwi delivery slice, then report the working increment and route feedback into subsequent work.
+description: Build Kiwi's planned runnable phase prototypes, verify delivery, review the main flow, and harden and recheck the final release.
 ---
 
-# Deliver the slice
+# Deliver and verify
 
-Inspect the slice's agreed checks, prerequisite work, decided approaches, and open assumptions. Build through the repo's normal entry points. Work autonomously within the agreed scope and resolve recoverable errors. If implementation exposes a consequential unknown, record the concrete blocker or surface the new knowledge gap so the orchestrator can replan.
+- **implement** — Read the phase's promised demonstration, checks, dependencies, and decisions. Build through the project's normal entry points. Run the phase prototype and show the user how to try it. Record the artifact, how to reproduce the demonstration, and evidence for every agreed acceptance check. Work through recoverable failures autonomously. If a consequential unknown surfaces, record the concrete blocker so Kiwi can replan.
+- **spike** — Run a small technical experiment for a planned knowledge gap and record what it establishes. The legacy `prototype` gap action follows this same procedure. Keep a technical spike scoped to its question.
+- **review** — Walk the implemented main flow against the original intent, selected design, mockup, and agreed checks. Route missed commitments to rework. Tie future requests to planned work or record a scope change.
+- **harden** — After the main flow review passes, identify and address the edge cases and fallbacks that matter for this release. Prioritize by impact, likelihood, and scope. Run focused checks and record cases handled and any deferred items. If no extra hardening is warranted, record what you checked and why.
+- **final-review** — Run the relevant end-to-end and regression checks on the hardened release. Summarize verified behavior, remaining limitations, and how to try the final result. If the release needs rework, route it to the affected phases.
 
-Run checks that demonstrate each promised behavior. Record evidence for each acceptance check and link to a runnable or inspectable artifact. Use a blocked result for a check that cannot be completed. On delivery, tell the user what they can try now and which relevant work is already planned. Feedback attaches to the specific delivered artifact and can arrive while the next slice is in progress.
+During delivery and review, base confidence on what you actually ran or observed. Report a missed check or material design problem plainly, including in work you produced. Explain the consequence and propose a proportionate fix. Give credit to behavior that passed and distinguish confirmed defects from plausible risks.
+
+Respect any user-selected pause. Routine progress reviews can be surfaced asynchronously.

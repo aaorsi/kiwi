@@ -20,6 +20,8 @@ def add_records(state, payload):
         }
         if key in state["slices"]:
             raise WorkflowError(f"Slice {key} already exists")
+        if "lifecycle" in state:
+            item["prototype"] = statement(data.get("prototype"), "planned phase demonstration")
         state["slices"][key] = item
 
     for key in text_list(payload.get("retry_slices", []), "retry slices"):
@@ -56,7 +58,7 @@ def add_records(state, payload):
         state["gaps"][key] = {
             "decision": data["decision"],
             "question": statement(data.get("question"), "gap question"),
-            "method": choice(data.get("method"), ("ask", "prototype", "research"), "method"),
+            "method": choice(data.get("method"), ("ask", "prototype", "spike", "research"), "method"),
             "status": "open",
             "attempts": [],
         }
@@ -120,6 +122,8 @@ def plan(state, payload, now, *, intake=False):
             raise WorkflowError("Finish requires verified delivery of every planned slice")
         if state["cycles"] and state["cycles"][-1]["closed_at"] is None:
             raise WorkflowError("Close the current learning cycle before finishing")
+        if "lifecycle" in state:
+            raise WorkflowError("Complete this project through final-review")
         state["completion"] = statement(payload["finish"], "completion summary")
     elif not any(payload.get(key) for key in (
         "slices", "decisions", "gaps", "retry_slices", "retry_gaps", "cycle",
@@ -127,11 +131,90 @@ def plan(state, payload, now, *, intake=False):
         raise WorkflowError("A plan must add work, retry work, start a cycle, or finish")
 
 
+def request_direction(lifecycle, stage, question):
+    lifecycle["discussion"].append({
+        "stage": stage,
+        "question": statement(question, "question sent to user"),
+        "answer": None,
+    })
+
+
+def early_stage(state, kind, payload):
+    lifecycle = state["lifecycle"]
+    if {"slices", "decisions", "gaps", "cycle", "finish"}.intersection(payload):
+        raise WorkflowError("Delivery planning starts after the mockup")
+    if kind == "intake":
+        if "question" in payload:
+            request_direction(lifecycle, kind, payload["question"])
+            return
+        state["hypotheses"].append({
+            "text": statement(payload.get("hypothesis"), "core hypothesis"),
+            "source": "agent interpretation of original intent",
+        })
+        lifecycle["context"] = True
+    elif kind == "challenge":
+        disposition = choice(payload.get("direction"), ("proceed", "ask"), "design direction")
+        lifecycle["challenge"] = {
+            "comparison": statement(payload.get("comparison"), "comparison with precedent"),
+            "recommendation": statement(payload.get("recommendation"), "design recommendation"),
+            "evidence": text_list(payload.get("evidence"), "research evidence", empty=False),
+        }
+        lifecycle.setdefault("challenges", []).append(lifecycle["challenge"])
+        if disposition == "ask":
+            request_direction(lifecycle, kind, payload.get("question"))
+    else:
+        lifecycle["mockup"] = {
+            "artifact": statement(payload.get("artifact"), "nonfunctional mockup artifact"),
+            "journey": statement(payload.get("journey"), "end-to-end journey shown"),
+        }
+        lifecycle.setdefault("mockups", []).append(lifecycle["mockup"])
+        if "question" in payload:
+            request_direction(lifecycle, kind, payload["question"])
+    for note in text_list(payload.get("assumptions", []), "assumptions"):
+        state.setdefault("assumptions", []).append(note)
+
+
+def invalidate_reviews(state):
+    lifecycle = state.get("lifecycle")
+    if lifecycle:
+        for kind in ("review", "harden", "final-review"):
+            lifecycle[kind] = None
+    state["completion"] = None
+
+
+def checkpoint(state, kind, payload):
+    summary = statement(payload.get("summary"), "review summary")
+    status = choice(payload.get("status"), ("pass", "rework"), "review status")
+    evidence = text_list(payload.get("evidence"), "review evidence", empty=False)
+    lifecycle = state["lifecycle"]
+    record = {"stage": kind, "summary": summary, "evidence": evidence, "status": status}
+    if kind == "harden":
+        record["cases"] = text_list(payload.get("cases"), "edge cases and fallback outcomes")
+    if status == "rework":
+        for key in text_list(payload.get("reopen_slices"), "slices to rework", empty=False):
+            lookup(state, "slices", key)["status"] = "planned"
+        invalidate_reviews(state)
+    else:
+        lifecycle[kind] = record
+        if kind == "final-review":
+            state["completion"] = summary
+    lifecycle.setdefault("reviews", []).append(record)
+
+
 def apply_result(state, action, payload, now):
     kind, target = action["kind"], action["target"]
-    if kind in ("intake", "plan"):
+    lifecycle = state.get("lifecycle")
+    if lifecycle and kind in ("intake", "challenge", "mockup"):
+        early_stage(state, kind, payload)
+    elif lifecycle and kind in ("review", "harden", "final-review"):
+        checkpoint(state, kind, payload)
+    elif kind in ("intake", "plan"):
         plan(state, payload, now, intake=kind == "intake")
-    elif kind in ("ask", "prototype", "research"):
+        if lifecycle:
+            if not state["slices"]:
+                raise WorkflowError("Plan at least one phase with a runnable prototype")
+            lifecycle["planned"] = True
+    elif kind in ("ask", "prototype", "spike", "research"):
         learn(state, kind, target, payload, now)
     elif kind == "decide":
         decision = lookup(state, "decisions", target)
@@ -176,7 +259,7 @@ def learn(state, kind, target, payload, now):
             "finding": statement(payload.get("finding"), "finding"),
             "evidence": text_list(payload.get("evidence"), "evidence", empty=False),
         }
-        if kind == "prototype":
+        if kind in ("prototype", "spike"):
             attempt["artifact"] = statement(payload.get("artifact"), "prototype artifact")
         if kind == "research":
             options = object_value(payload.get("options"), "research options")
@@ -215,6 +298,10 @@ def deliver(item, payload):
         for value in evidence.values():
             statement(value, "verification evidence")
         result = {"artifact": statement(payload.get("artifact"), "artifact"), "verification": evidence}
+        if "prototype" in item:
+            result["prototype_evidence"] = statement(
+                payload.get("prototype_evidence"), "how to run and observe the planned prototype",
+            )
     else:
         result = {"blocker": statement(payload.get("blocker"), "blocker")}
     item["deliveries"].append(result)
@@ -236,17 +323,23 @@ def triage(state, target, payload):
     feedback = lookup(state, "feedback", target)
     status = choice(payload.get("status"), ("correction", "planned", "scope-change"), "disposition")
     reason = statement(payload.get("reason"), "disposition reason")
+    lifecycle = state.get("lifecycle")
     if "plan" in payload:
+        if lifecycle and not lifecycle["planned"]:
+            raise WorkflowError("Record design feedback before adding implementation work")
         if not feedback["authorized"]:
             raise WorkflowError("This feedback does not authorize new work")
         add_records(state, object_value(payload["plan"], "feedback plan"))
-        state["completion"] = None
+        invalidate_reviews(state)
     slice_id = payload.get("slice", feedback["slice"])
-    if status != "scope-change":
+    mockup = lifecycle["mockup"] if lifecycle and not lifecycle["planned"] else None
+    if status == "correction" and slice_id is None and mockup and feedback["artifact"] == mockup["artifact"]:
+        lifecycle["mockup"] = None
+    elif status != "scope-change":
         item = lookup(state, "slices", slice_id)
         if status == "correction":
             item["status"] = "planned"
-            state["completion"] = None
+            invalidate_reviews(state)
         elif item["status"] == "verified":
             raise WorkflowError("Planned feedback must point to an upcoming slice")
     elif slice_id is not None:
@@ -254,15 +347,26 @@ def triage(state, target, payload):
     feedback.update(status=status, reason=reason, slice=slice_id)
     for key in text_list(payload.get("reopen", []), "reopened decisions"):
         reopen(state, key, reason)
-        state["completion"] = None
+        invalidate_reviews(state)
 
 
 def user_input(state, payload, now):
     kind = choice(
-        payload.get("type"), ("answer", "decision", "feedback", "revise-intent"),
+        payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent"),
         "input type",
     )
-    if kind == "answer":
+    if kind == "stage-answer":
+        lifecycle = state.get("lifecycle")
+        discussion = lifecycle["discussion"] if lifecycle else []
+        stage = payload.get("target")
+        if not discussion or discussion[-1]["answer"] is not None or discussion[-1]["stage"] != stage:
+            raise WorkflowError("No discussion question is waiting for this stage")
+        discussion[-1]["answer"] = statement(payload.get("text"), "user answer")
+        if payload.get("redo_mockup") is True:
+            if stage != "mockup":
+                raise WorkflowError("Only mockup feedback can request a revised mockup")
+            lifecycle["mockup"] = None
+    elif kind == "answer":
         gap = lookup(state, "gaps", payload.get("target"))
         if gap["status"] != "waiting":
             raise WorkflowError("The gap is not waiting for an answer")
@@ -300,10 +404,13 @@ def user_input(state, payload, now):
             "authorized": payload.get("authorized") is True,
         }
     else:
-        state["hypotheses"].append({
-            "text": statement(payload.get("text"), "user's revised intent"),
-            "source": "user",
-        })
-        state["completion"] = None
+        revision = statement(payload.get("text"), "user's revised intent")
+        state["hypotheses"].append({"text": revision, "source": "user"})
+        lifecycle = state.get("lifecycle")
+        if lifecycle and not lifecycle["planned"]:
+            if lifecycle["discussion"] and lifecycle["discussion"][-1]["answer"] is None:
+                lifecycle["discussion"][-1]["answer"] = revision
+            lifecycle.update(context=True, challenge=None, mockup=None)
+        invalidate_reviews(state)
         for key in text_list(payload.get("reopen", []), "reopened decisions"):
             reopen(state, key, payload["text"])

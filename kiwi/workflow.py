@@ -17,6 +17,16 @@ def new_project(intent):
         "feedback": {},
         "cycles": [],
         "completion": None,
+        "lifecycle": {
+            "context": False,
+            "challenge": None,
+            "mockup": None,
+            "planned": False,
+            "review": None,
+            "harden": None,
+            "final-review": None,
+            "discussion": [],
+        },
     }
 
 
@@ -61,17 +71,25 @@ def lookup(state, collection, key):
     return state[collection][key]
 
 
+ACTION_SKILLS = {
+    "intake": "kiwi-clarify",
+    "ask": "kiwi-clarify",
+    "challenge": "kiwi-research",
+    "mockup": "kiwi-mockup",
+    "research": "kiwi-research",
+    "prototype": "kiwi-implement",
+    "spike": "kiwi-implement",
+    "implement": "kiwi-implement",
+    "review": "kiwi-implement",
+    "harden": "kiwi-implement",
+    "final-review": "kiwi-implement",
+}
+
+
 def action(kind, reason, target=None, **details):
-    skills = {
-        "intake": "kiwi-clarify",
-        "ask": "kiwi-clarify",
-        "prototype": "kiwi-prototype",
-        "research": "kiwi-research",
-        "implement": "kiwi-implement",
-    }
     return {
         "kind": kind, "reason": reason, "target": target,
-        "skill": skills.get(kind, "kiwi"), **details,
+        "skill": ACTION_SKILLS.get(kind, "kiwi"), **details,
     }
 
 
@@ -98,6 +116,36 @@ def outstanding(state, decision_id):
     ]
 
 
+def before_delivery(lifecycle):
+    if lifecycle["discussion"] and lifecycle["discussion"][-1]["answer"] is None:
+        pending = lifecycle["discussion"][-1]
+        return action(
+            "wait", "A product direction or preference needs your input.",
+            blocked_by=[pending["stage"]], question=pending["question"],
+        )
+    if not lifecycle["context"]:
+        return action("intake", "Capture the user's context before proposing solutions.")
+    if lifecycle["challenge"] is None:
+        return action("challenge", "Research precedent and challenge the proposed direction.")
+    if lifecycle["mockup"] is None:
+        return action("mockup", "Show the intended experience through a nonfunctional vertical slice.")
+    if not lifecycle["planned"]:
+        return action("plan", "Turn the mockup into phases, each with a runnable demonstration.")
+    return None
+
+
+def after_delivery(lifecycle):
+    checkpoints = (
+        ("review", "Review the implemented main flow against the intent and mockup."),
+        ("harden", "Address the edge cases and fallbacks that matter for this release."),
+        ("final-review", "Verify the hardened release and prepare the final handoff."),
+    )
+    for kind, reason in checkpoints:
+        if lifecycle[kind] is None:
+            return action(kind, reason)
+    return None
+
+
 def next_action(state, now):
     for key, feedback in state["feedback"].items():
         if feedback["status"] == "open":
@@ -105,7 +153,12 @@ def next_action(state, now):
 
     if state["completion"]:
         return action("complete", state["completion"])
-    if not state["hypotheses"]:
+    lifecycle = state.get("lifecycle")
+    if lifecycle:
+        upcoming = before_delivery(lifecycle)
+        if upcoming:
+            return upcoming
+    elif not state["hypotheses"]:
         return action("intake", "Capture the project intent and first learning priorities.")
 
     cycle = state["cycles"][-1] if state["cycles"] else None
@@ -168,4 +221,12 @@ def next_action(state, now):
 
     if blockers:
         return action("wait", "User input blocks the remaining ready work.", blocked_by=blockers)
+    if lifecycle and state["slices"] and all(
+        item["status"] == "verified" for item in state["slices"].values()
+    ):
+        if cycle_active:
+            return action("close-cycle", "Record remaining learning before reviewing delivery.")
+        upcoming = after_delivery(lifecycle)
+        if upcoming:
+            return upcoming
     return action("plan", "Plan the next learning cycle or slice, or finish delivery.")
