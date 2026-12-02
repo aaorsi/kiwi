@@ -9,7 +9,11 @@ Use the target repository as the project root. Find [run_kiwi.py](../../../run_k
 
 1. Use `status` to refresh the documentation, then start with `.kiwi/context/resume.md` on an existing project. Start a new record with the exact initial workflow message if needed. Record each workflow-relevant user turn verbatim before acting on it. Include the complete message in `message` in addition to any extracted answer or decision. Use `type: note` for process instructions or input that does not change routing.
 2. Call `next`. Read the returned handoff and referenced records needed for this action. When it names a specialist skill, load the sibling skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`.
-3. Continue until `complete`, `wait`, or the user asks to pause. A `wait` response lists pending user-owned work. Show or refer to the recorded question, and resume when the user responds. Optional reviews and delivery summaries are opportunities to steer subsequent work. Scheduling future work stays within the authorized goal.
+3. Continue until `complete`, `wait`, or the user asks to pause. A `wait` response lists pending user-owned work. Show or refer to the recorded question, and resume when the user responds. If the wait names a `review` ID, use Kiwi Review to record the reply as a `revision-answer`. Optional reviews and delivery summaries are opportunities to steer subsequent work. Scheduling future work stays within the authorized goal.
+
+## Handle changes during the run
+
+Use [Kiwi Review](../kiwi-review/SKILL.md) whenever the user asks to review progress or change the project's understanding, mockup, prototypes, or plan. Capture the revision before resuming delivery. If a user-owned choice is pending, continue only on work outside its recorded impact.
 
 ## Show every completed phase update
 
@@ -34,6 +38,6 @@ Capture intent and design context, challenge the direction with research, show t
 - **plan** — Work backward from the mockup and user-visible outcome. Specify what every phase's prototype will show and how to run it. Identify consequential decisions and when they become necessary. Schedule the most valuable gaps for the current or next cycle. Revisit blocked work when new evidence changes the plan. The final review records the completion of a new workflow.
 - **open-cycle / close-cycle** — Timebox the selected gaps according to the cost of gathering the evidence. At close, summarize what was learned, what changed, and which open items need another cycle. Surface this as a short progress update.
 - **decide** — Read the decision's gap findings. If delegated, record the choice, evidence, residual uncertainty, and what would reopen it. If user-owned, explain the trade-off in neutral terms and ask for the specific decision. Record the question before continuing independent work.
-- **triage** — Compare feedback with the released slice's agreed checks and the existing plan. Record a missed commitment as a correction, link already-planned work to its slice, or record a scope change. Add new work only when the user actually authorized it. Reopen a decision when evidence or intent changes its basis.
+- **triage** — Load Kiwi Review. Use the revision contract for user-directed changes. Existing feedback records can still be routed as corrections, planned work, or proposed scope changes.
 
 Keep a user's answer, a product decision, and a revision of intent distinct. Capture a user choice in their words where possible. If blocked, record the concrete reason using the action's supported result. When a tool or access failure prevents even recording the result, report it and retain the pending action for resume. For permissions and tool access use the harness's normal controls.

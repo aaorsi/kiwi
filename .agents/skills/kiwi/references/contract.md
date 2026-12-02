@@ -89,3 +89,27 @@ Send the full user message in `message` exactly as it arrived, including whitesp
 ```
 
 Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
+
+## Review and revise
+
+Invoke `$kiwi:kiwi-review` from any active or completed workflow. An inspection can be logged as a `note` without altering the pending action. For a requested edit, send a `revision` input:
+
+```json
+{"type":"revision","id":"show-edge-evidence","message":"Show the measurements behind each arrow. Please update the plan.","text":"Make the source measurements inspectable.","slice":"graph","authorized":true}
+```
+
+The `slice` and `artifact` are optional. The original request is retained verbatim and linked from `revisions.md`. Kiwi routes the request as a `triage` action.
+
+| Review outcome | Result |
+|---|---|
+| Apply | `{"status":"apply","reason":"Why the change follows from the request","phase_edits":{"graph":{"checks":["A graph renders","Click an edge to show measurements"]}}}`. Apply only to authorized work. |
+| Record or defer | `{"status":"noted","reason":"What was observed"}` or `{"status":"deferred","reason":"When to reconsider"}`. Delivery can continue. |
+| Ask | `{"status":"needs-input","reason":"Why the choice matters","question":"What should an arrow show on click?","hold":["graph"]}`. Other ready phases can proceed. Omitting `hold` pauses delivery until the answer arrives. |
+
+An applied review can update the full `hypothesis` or `assumptions`, set `revisit` to `challenge`, `mockup`, `plan`, `review`, `harden`, or `final-review`, and include `reopen` (decision IDs), `refresh_gaps` (knowledge-gaps IDs), `recheck_slices` (phase IDs), or `plan` (new records). `phase_edits` can change an existing phase's `outcome`, `checks`, `prototype`, or `depends_on`. Affected phases and phases depending on them return to planned status. A reopened plan may submit edits or a `summary` establishing why the current phases still apply.
+
+Answer a pending review with its ID and the verbatim message:
+
+```json
+{"type":"revision-answer","target":"show-edge-evidence","message":"Show the raw measurements first. Go ahead.","text":"Show the raw measurements first.","authorized":true}
+```

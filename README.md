@@ -6,7 +6,7 @@ Kiwi is a local Rapid Learning Cycles workflow for Codex. It keeps the original 
 
 ## Install in Codex
 
-Kiwi requires local Python 3.11 or later. The plugin bundles all five skills and the Python engine.
+Kiwi requires local Python 3.11 or later. The plugin bundles all six skills and the Python engine.
 
 ### From GitHub
 
@@ -21,8 +21,8 @@ From a Kiwi source checkout, build and unpack the marketplace archive:
 
 ```sh
 python3 scripts/build_codex_plugin.py
-unzip dist/kiwi-codex-0.2.1.zip -d dist
-codex plugin marketplace add ./dist/kiwi-codex-0.2.1
+unzip dist/kiwi-codex-0.3.0.zip -d dist
+codex plugin marketplace add ./dist/kiwi-codex-0.3.0
 codex plugin add kiwi@kiwi-tools
 ```
 
@@ -49,12 +49,16 @@ Kiwi acts as a critical colleague throughout the workflow. It keeps your goal vi
 
 Routine reviews can be shared asynchronously. If a change to the design needs the user's choice, Kiwi records the question and continues any independent work that is ready. Older projects retain their original sequence when resumed.
 
+## Review and revise at any point
+
+Invoke `$kiwi:kiwi-review` (or `$kiwi-review` in the source checkout) to review the current state or ask for a change. For example, “Looking at the prototype, show how each graph edge was inferred. Update the plan and the existing phase checks.” Kiwi records your request verbatim, updates the generated context, and reopens affected work. Completed results and prior decisions remain available in the history.
+
 ## Handoffs and one-page updates
 
 Kiwi writes generated Markdown under `.kiwi/context/` in each target repository:
 
 - `resume.md` points a fresh chat to the current action, pending questions, and relevant handoff. During unfinished work it includes the last saved checkpoint.
-- `inputs.md` retains the original intent and the complete human messages supplied to Kiwi. `learning.md` tracks Key Decisions, Knowledge Gaps, and evidence.
+- `inputs.md` retains the original intent and the complete human messages supplied to Kiwi. `learning.md` tracks Key Decisions, Knowledge Gaps, and evidence. `revisions.md` links each review and its disposition to the original comment.
 - Stage handoffs retain the machine-readable detail needed to continue, with a separate handoff for each implementation phase.
 - `updates/` stores a one-pager for each completed stage and each verified implementation phase. Kiwi displays the full one-pager in chat before continuing. `status.md` shows the latest published one-pager.
 

@@ -474,6 +474,118 @@ class ProjectTest(unittest.TestCase):
         self.assertIn(response["input_id"], (Path(self.root) / response["handoff"]).read_text())
         self.action("plan")
 
+    def test_revision_after_mockup_regenerates_context_before_planning(self):
+        self.prepare_design()
+        plan = self.action("plan")
+        original = "  The mock should show quantities first.\nPlease revise it.  "
+        request = self.project.record("input", {
+            "type": "revision", "id": "quantities", "message": original,
+            "text": "Show quantities first.", "artifact": "mock.html", "authorized": True,
+        })
+        with self.assertRaisesRegex(WorkflowError, "superseded"):
+            self.project.record(plan["id"], {})
+        review = self.action("triage", "quantities")
+        self.assertEqual(review["skill"], "kiwi-review")
+        self.assertTrue(review["context"]["handoff"].endswith("revisions.md"))
+        self.project.record(review["id"], {
+            "status": "apply", "reason": "The user requested a different inspection order.",
+            "revisit": "mockup", "assumptions": ["Show quantities before advice."],
+        })
+        self.submit("mockup", {"artifact": "mock-v2.html", "journey": "See quantities, then advice."})
+        self.action("plan")
+        context = Path(self.root) / ".kiwi/context"
+        self.assertIn(original.encode(), (context / "inputs.md").read_bytes())
+        self.assertIn(request["input_id"], (context / "revisions.md").read_text())
+        self.assertIn("Show quantities before advice.", (context / "01-intent-and-design.md").read_text())
+        self.assertIn("mock.html", (context / "updates/002-mockup.md").read_text())
+        self.assertIn("mock-v2.html", (context / "02-mockup.md").read_text())
+
+    def test_revision_to_completed_phase_reopens_dependent_delivery(self):
+        self.intake(slices={
+            "demo": slice_plan("See a projection", "Chart renders"),
+            "export": slice_plan("Export the forecast", "CSV downloads", ("demo",)),
+            "notes": slice_plan("Read help", "Help opens"),
+        })
+        self.verify_demo()
+        self.submit("implement", {
+            "status": "verified", "artifact": "forecast.csv", "prototype_evidence": "Open CSV.",
+            "verification": {"CSV downloads": "Downloaded fixture."},
+        }, "export")
+        self.submit("implement", {
+            "status": "verified", "artifact": "help.html", "prototype_evidence": "Open help.",
+            "verification": {"Help opens": "Opened fixture."},
+        }, "notes")
+        self.finish("Delivery done.")
+        self.action("complete")
+        self.project.record("input", {
+            "type": "revision", "id": "edge-evidence", "message": "Update the chart to show evidence.",
+            "text": "Add an evidence view.", "slice": "demo", "authorized": True,
+        })
+        self.submit("triage", {
+            "status": "apply", "reason": "The evidence should travel with the chart and dependent export.",
+            "phase_edits": {"demo": {"checks": ["Chart renders", "Evidence opens"]}},
+        }, "edge-evidence")
+        state = self.project.status()
+        self.assertIsNone(state["completion"])
+        self.assertEqual([item["status"] for item in state["slices"].values()], ["planned", "planned", "verified"])
+        self.assertEqual(state["slices"]["demo"]["revisions"][0]["checks"], ["Chart renders"])
+        self.assertEqual(state["slices"]["export"]["deliveries"][0]["artifact"], "forecast.csv")
+        self.action("implement", "demo")
+
+    def test_review_question_holds_only_affected_work_and_records_reply(self):
+        self.intake(slices={
+            "demo": slice_plan("See a projection", "Chart renders"),
+            "notes": slice_plan("Read help", "Help opens"),
+        })
+        self.project.record("input", {
+            "type": "revision", "id": "source-detail", "text": "Could a chart show where its data came from?",
+        })
+        review = self.action("triage", "source-detail")
+        with self.assertRaisesRegex(WorkflowError, "authorize"):
+            self.project.record(review["id"], {
+                "status": "apply", "reason": "I inferred a requirement.",
+                "phase_edits": {"demo": {"checks": ["Chart renders", "Source opens"]}},
+            })
+        self.project.record(review["id"], {
+            "status": "needs-input", "reason": "The user has two viable interaction options.",
+            "question": "Should the source open inline or in its own panel?", "hold": ["demo"],
+        })
+        self.submit("implement", {
+            "status": "verified", "artifact": "help.html", "prototype_evidence": "Open help.",
+            "verification": {"Help opens": "Opened fixture."},
+        }, "notes")
+        self.assertEqual(self.action("wait")["review"], "source-detail")
+        answer = self.project.record("input", {
+            "type": "revision-answer", "target": "source-detail", "text": "Open it inline.",
+            "message": "Open it inline. Please implement it.", "authorized": True,
+        })
+        self.submit("triage", {
+            "status": "apply", "reason": "User chose inline details.",
+            "phase_edits": {"demo": {"checks": ["Chart renders", "Source opens inline"]}},
+        }, "source-detail")
+        log = Path(self.root) / ".kiwi/context/revisions.md"
+        self.assertIn(answer["input_id"], log.read_text())
+        self.action("implement", "demo")
+
+    def test_revised_understanding_can_revisit_design_and_reuse_the_existing_plan(self):
+        self.intake()
+        self.project.record("input", {
+            "type": "revision", "id": "new-audience", "text": "Warehouse staff need the result.", "authorized": True,
+        })
+        self.submit("triage", {
+            "status": "apply", "reason": "A different audience needs a new design challenge.",
+            "hypothesis": "Warehouse staff can identify the reorder quantities before selecting items.",
+        }, "new-audience")
+        self.submit("challenge", {
+            "direction": "proceed", "comparison": "A short list supports the warehouse workflow.",
+            "recommendation": "Keep the list.", "evidence": ["Comparable design"],
+        })
+        self.submit("mockup", {"artifact": "warehouse.html", "journey": "Review the items and their quantities."})
+        update = self.submit("plan", {"summary": "The existing phases still cover the revised journey."})
+        self.assertIn("existing phases", update["one_pager_text"])
+        self.assertEqual(list(self.project.status()["slices"]), ["demo"])
+        self.action("implement", "demo")
+
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):
             return subprocess.run(

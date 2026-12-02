@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from .workflow import (
-    WorkflowError, choice, identifier, lookup, object_value, statement, text_list,
+    WorkflowError, choice, dependent_slices, identifier, lookup, object_value, statement, text_list,
 )
 
 
@@ -113,6 +113,11 @@ def plan(state, payload, now, *, intake=False):
     elif "hypothesis" in payload:
         raise WorkflowError("Use user input to revise the core hypothesis")
     add_records(state, payload)
+    if "phase_edits" in payload:
+        edited = apply_phase_edits(state, payload["phase_edits"])
+        if edited:
+            invalidate_phases(state, edited)
+            invalidate_reviews(state)
     if "cycle" in payload:
         open_cycle(state, payload["cycle"], now)
     if "finish" in payload:
@@ -126,9 +131,12 @@ def plan(state, payload, now, *, intake=False):
             raise WorkflowError("Complete this project through final-review")
         state["completion"] = statement(payload["finish"], "completion summary")
     elif not any(payload.get(key) for key in (
-        "slices", "decisions", "gaps", "retry_slices", "retry_gaps", "cycle",
+        "slices", "decisions", "gaps", "retry_slices", "retry_gaps", "cycle", "phase_edits",
     )):
-        raise WorkflowError("A plan must add work, retry work, start a cycle, or finish")
+        lifecycle = state.get("lifecycle")
+        if not (lifecycle and lifecycle.get("replan") and "summary" in payload):
+            raise WorkflowError("A plan must add work, retry work, start a cycle, or finish")
+        statement(payload["summary"], "revised plan summary")
 
 
 def request_direction(lifecycle, stage, question):
@@ -214,6 +222,7 @@ def apply_result(state, action, payload, now):
             if not state["slices"]:
                 raise WorkflowError("Plan at least one phase with a runnable prototype")
             lifecycle["planned"] = True
+            lifecycle.pop("replan", None)
     elif kind in ("ask", "prototype", "spike", "research"):
         learn(state, kind, target, payload, now)
     elif kind == "decide":
@@ -321,6 +330,9 @@ def reopen(state, key, reason):
 
 def triage(state, target, payload):
     feedback = lookup(state, "feedback", target)
+    if feedback.get("kind") == "revision":
+        apply_revision(state, feedback, payload)
+        return
     status = choice(payload.get("status"), ("correction", "planned", "scope-change"), "disposition")
     reason = statement(payload.get("reason"), "disposition reason")
     lifecycle = state.get("lifecycle")
@@ -350,12 +362,166 @@ def triage(state, target, payload):
         invalidate_reviews(state)
 
 
+def apply_phase_edits(state, edits):
+    edited = []
+    for key, fields in object_value(edits, "phase edits").items():
+        phase = lookup(state, "slices", key)
+        fields = object_value(fields, "phase edit")
+        if not fields or fields.keys() - {"outcome", "checks", "prototype", "depends_on"}:
+            raise WorkflowError("Phase edits must change the outcome, checks, prototype, or dependencies")
+        previous = {}
+        for name, value in fields.items():
+            if name in ("outcome", "prototype"):
+                value = statement(value, name)
+            else:
+                value = text_list(value, name, empty=name == "depends_on")
+            if phase.get(name) != value:
+                previous[name] = phase.get(name)
+                phase[name] = value
+        if previous:
+            phase.setdefault("revisions", []).append(previous)
+            edited.append(key)
+    validate_dependencies(state)
+    return edited
+
+
+def invalidate_phases(state, selected):
+    affected = dependent_slices(state, selected)
+    for key in affected:
+        lookup(state, "slices", key)["status"] = "planned"
+    return affected
+
+
+def apply_revision(state, feedback, payload):
+    outcome = choice(payload.get("status"), ("apply", "noted", "deferred", "needs-input"), "review outcome")
+    reason = statement(payload.get("reason"), "review reasoning")
+    changes = {
+        "hypothesis", "assumptions", "revisit", "reopen", "refresh_gaps", "phase_edits", "recheck_slices", "plan",
+    }
+    if outcome != "apply" and changes.intersection(payload):
+        raise WorkflowError("Only an applied review can change project context")
+    if outcome == "needs-input":
+        question = statement(payload.get("question"), "review question")
+        hold = text_list(payload.get("hold", []), "affected phases")
+        for key in hold:
+            lookup(state, "slices", key)
+        feedback.update(status="waiting", reason=reason, question=question, hold=hold)
+        feedback.setdefault("questions", []).append({"question": question})
+        return
+    if outcome != "apply":
+        feedback.update(status=outcome, reason=reason)
+        return
+    if not feedback["authorized"]:
+        raise WorkflowError("The user must authorize the requested revision")
+    if not changes.intersection(payload):
+        raise WorkflowError("An applied review needs an explicit change to project context")
+
+    lifecycle = state.get("lifecycle")
+    if "hypothesis" in payload:
+        state["hypotheses"].append({
+            "text": statement(payload["hypothesis"], "revised understanding"),
+            "source": "interpreted from the user's revision",
+            "input_id": feedback["answers"][-1]["input_id"] if feedback.get("answers") else feedback["input_id"],
+        })
+        if lifecycle:
+            lifecycle["context"] = True
+
+    if "assumptions" in payload:
+        feedback["previous_assumptions"] = state.get("assumptions", [])
+        state["assumptions"] = text_list(payload["assumptions"], "updated assumptions")
+
+    reconsider = payload.get("revisit")
+    if reconsider is None and lifecycle and "hypothesis" in payload:
+        reconsider = "challenge"
+    if reconsider is not None:
+        choice(reconsider, ("challenge", "mockup", "plan", "review", "harden", "final-review"), "revisited stage")
+        if not lifecycle:
+            raise WorkflowError("This project predates the staged workflow")
+        if reconsider in ("challenge", "mockup", "plan"):
+            if lifecycle["planned"]:
+                lifecycle["replan"] = True
+            lifecycle["planned"] = False
+            if reconsider in ("challenge", "mockup"):
+                lifecycle["mockup"] = None
+            if reconsider == "challenge":
+                lifecycle["challenge"] = None
+            for entry in lifecycle["discussion"]:
+                if entry["stage"] == reconsider or (
+                    reconsider == "challenge" and entry["stage"] == "mockup"
+                ):
+                    entry["superseded"] = True
+                if entry["answer"] is None:
+                    entry.update(answer="Superseded by an authorized project revision.",
+                                 input_id=feedback["input_id"], superseded=True)
+
+    if "plan" in payload:
+        if not state["slices"]:
+            raise WorkflowError("Add delivery phases through planning after the mockup")
+        add_records(state, object_value(payload["plan"], "review plan"))
+
+    selected = text_list(payload.get("recheck_slices", []), "phases to recheck")
+    edited = apply_phase_edits(state, payload.get("phase_edits", {}))
+    decisions = text_list(payload.get("reopen", []), "reopened decisions")
+    for key in decisions:
+        selected.extend(lookup(state, "decisions", key)["before"])
+        reopen(state, key, reason)
+    for key in text_list(payload.get("refresh_gaps", []), "knowledge gaps to revisit"):
+        gap = lookup(state, "gaps", key)
+        gap["status"] = "open"
+        gap["attempts"].append({"reason": f"Reopened by review. {reason}", "input_id": feedback["input_id"]})
+        if gap["decision"] not in decisions:
+            selected.extend(lookup(state, "decisions", gap["decision"])["before"])
+            reopen(state, gap["decision"], reason)
+            decisions.append(gap["decision"])
+
+    affected = invalidate_phases(state, selected + edited)
+
+    if reconsider in ("harden", "final-review") and not affected and not {"hypothesis", "plan"}.intersection(payload):
+        lifecycle["final-review"] = None
+        if reconsider == "harden":
+            lifecycle["harden"] = None
+        state["completion"] = None
+    else:
+        invalidate_reviews(state)
+    applied = {key: payload[key] for key in sorted(changes & payload.keys())}
+    if reconsider:
+        applied["revisit"] = reconsider
+    feedback.update(
+        status="applied", reason=reason, changes=applied,
+        affected_phases=[key for key in state["slices"] if key in affected],
+    )
+
+
 def user_input(state, payload, now):
     kind = choice(
-        payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent"),
+        payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent", "revision", "revision-answer"),
         "input type",
     )
-    if kind == "stage-answer":
+    if kind == "revision":
+        key = identifier(payload.get("id"))
+        if key in state["feedback"]:
+            raise WorkflowError(f"Feedback {key} already exists")
+        phase = payload.get("slice")
+        if phase is not None:
+            lookup(state, "slices", phase)
+        artifact = payload.get("artifact")
+        if artifact is not None:
+            statement(artifact, "review artifact")
+        state["feedback"][key] = {
+            "kind": "revision", "status": "open", "text": statement(payload.get("text"), "review request"),
+            "slice": phase, "artifact": artifact, "authorized": payload.get("authorized") is True,
+        }
+    elif kind == "revision-answer":
+        revision = lookup(state, "feedback", payload.get("target"))
+        if revision.get("kind") != "revision" or revision["status"] != "waiting":
+            raise WorkflowError("No review question is waiting for this answer")
+        revision["answers"] = revision.get("answers", [])
+        revision["answers"].append({"text": statement(payload.get("text"), "review answer"),
+                                    "question": revision["question"]})
+        revision["status"] = "open"
+        if payload.get("authorized") is True:
+            revision["authorized"] = True
+    elif kind == "stage-answer":
         lifecycle = state.get("lifecycle")
         discussion = lifecycle["discussion"] if lifecycle else []
         stage = payload.get("target")

@@ -83,6 +83,7 @@ ACTION_SKILLS = {
     "review": "kiwi-implement",
     "harden": "kiwi-implement",
     "final-review": "kiwi-implement",
+    "triage": "kiwi-review",
 }
 
 
@@ -146,13 +147,38 @@ def after_delivery(lifecycle):
     return None
 
 
+def dependent_slices(state, roots):
+    affected = set(roots)
+    while True:
+        more = {
+            key for key, phase in state["slices"].items()
+            if key not in affected and affected.intersection(phase["depends_on"])
+        }
+        if not more:
+            return affected
+        affected.update(more)
+
+
 def next_action(state, now):
     for key, feedback in state["feedback"].items():
         if feedback["status"] == "open":
             return action("triage", "Place incoming feedback in the delivery plan.", key)
 
+    waiting = [
+        (key, item) for key, item in state["feedback"].items()
+        if item["status"] == "waiting"
+    ]
+    review_wait = None
+    if waiting:
+        key, item = waiting[0]
+        review_wait = action(
+            "wait", "A review needs your judgment before the affected work can continue.",
+            blocked_by=[key], question=item["question"], review=key,
+        )
+        if any(not pending["hold"] for _, pending in waiting):
+            return review_wait
     if state["completion"]:
-        return action("complete", state["completion"])
+        return review_wait or action("complete", state["completion"])
     lifecycle = state.get("lifecycle")
     if lifecycle:
         upcoming = before_delivery(lifecycle)
@@ -169,7 +195,8 @@ def next_action(state, now):
         if learning_done or cycle["ends_at"] <= now.isoformat():
             return action("close-cycle", "Capture the cycle's findings and update the plan.")
 
-    ready = ready_slices(state)
+    held = dependent_slices(state, (phase for _, item in waiting for phase in item["hold"]))
+    ready = [key for key in ready_slices(state) if key not in held]
     due = due_decisions(state, ready)
     blockers = []
     asked = any(
@@ -196,6 +223,8 @@ def next_action(state, now):
         gap = state["gaps"][key]
         if (key not in in_cycle and gap["decision"] not in due) or gap["status"] != "open":
             continue
+        if held and set(state["decisions"][gap["decision"]]["before"]).issubset(held):
+            continue
         if gap["method"] == "ask" and (asked or gap["decision"] not in due):
             continue
         return action(gap["method"], "Resolve a knowledge gap before committing.", key)
@@ -219,6 +248,8 @@ def next_action(state, now):
         if state["slices"][key]["status"] == "planned" and not due_decisions(state, [key]):
             return action("implement", "The slice's prerequisites and decisions are ready.", key)
 
+    if review_wait:
+        return review_wait
     if blockers:
         return action("wait", "User input blocks the remaining ready work.", blocked_by=blockers)
     if lifecycle and state["slices"] and all(

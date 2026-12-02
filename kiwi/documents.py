@@ -39,6 +39,11 @@ def capture_input(state, payload, upcoming, now):
     stage = ACTION_STAGES.get(upcoming["kind"], "learning")
     if kind == "stage-answer":
         stage = ACTION_STAGES[payload["target"]]
+    elif kind == "revision":
+        feedback = state["feedback"][payload["id"]]
+        stage = "revision"
+    elif kind == "revision-answer":
+        stage = "revision"
     elif kind == "feedback":
         feedback = state["feedback"][payload["id"]]
         mockup = (state.get("lifecycle") or {}).get("mockup")
@@ -56,8 +61,10 @@ def capture_input(state, payload, upcoming, now):
     if key := payload.get("message_id"):
         entry["message_id"] = statement(key, "message ID")
     entries.append(entry)
-    if kind == "feedback":
+    if kind in ("feedback", "revision"):
         feedback["input_id"] = entry["id"]
+    elif kind == "revision-answer":
+        state["feedback"][payload["target"]]["answers"][-1]["input_id"] = entry["id"]
     elif kind == "stage-answer":
         state["lifecycle"]["discussion"][-1]["input_id"] = entry["id"]
     elif kind == "revise-intent":
@@ -73,6 +80,8 @@ def capture_input(state, payload, upcoming, now):
 
 def handoff_for(action):
     stage = ACTION_STAGES.get(action["kind"])
+    if action["kind"] == "triage":
+        return "revisions.md"
     if stage == "implement":
         return f"implementation/{action['target']}.md"
     return STAGES[stage][0] if stage else "learning.md"
@@ -98,7 +107,7 @@ def add_update(state, action, payload, upcoming, now, trigger):
 
     if kind == "intake" and (lifecycle or not state["hypotheses"]):
         return None
-    if kind == "plan" and not payload.get("slices") and not payload.get("finish"):
+    if kind == "plan" and not any(payload.get(key) for key in ("slices", "phase_edits", "summary", "finish")):
         return None
     if kind == "implement" and payload.get("status") != "verified":
         return None
@@ -109,7 +118,10 @@ def add_update(state, action, payload, upcoming, now, trigger):
         "intake": lambda: state["hypotheses"][-1]["text"],
         "challenge": lambda: design["challenge"]["comparison"],
         "mockup": lambda: design["mockup"]["journey"],
-        "plan": lambda: payload.get("finish") or f"Planned {len(payload['slices'])} delivery phase(s).",
+        "plan": lambda: payload.get("finish") or payload.get("summary") or (
+            f"Planned {len(payload['slices'])} delivery phase(s)." if payload.get("slices")
+            else f"Updated {len(payload['phase_edits'])} delivery phase(s)."
+        ),
         "implement": lambda: state["slices"][action["target"]]["outcome"],
         "review": lambda: payload["summary"],
         "harden": lambda: payload["summary"],
@@ -119,7 +131,10 @@ def add_update(state, action, payload, upcoming, now, trigger):
     decisions = []
     if challenge := design.get("challenge"):
         decisions.append(f"Design recommendation: {brief(challenge['recommendation'], 175)}")
-    directions = [entry["answer"] for entry in pending if entry["stage"] == "challenge" and entry["answer"]]
+    directions = [
+        entry["answer"] for entry in pending
+        if entry["stage"] == "challenge" and entry["answer"] and not entry.get("superseded")
+    ]
     if directions:
         decisions.append(f"User's design direction: {brief(directions[-1], 175)}")
     for decision in state["decisions"].values():
@@ -251,7 +266,8 @@ def handoff(state, stage, target, records, checkpoints):
     lines = [
         f"# AI handoff · {title}", "Generated from committed workflow state and accepted actions.",
         "## Context and dependencies",
-        f"[Verbatim input log]({prefix}inputs.md) · [Decisions and knowledge gaps]({prefix}learning.md)",
+        f"[Verbatim input log]({prefix}inputs.md) · [Decisions and knowledge gaps]({prefix}learning.md)"
+        f" · [Review and revision log]({prefix}revisions.md)",
     ]
     inputs = [entry for entry in documentation(state)["inputs"] if entry["stage"] == stage]
     if inputs:
@@ -263,6 +279,21 @@ def handoff(state, stage, target, records, checkpoints):
         lines.extend(["## Accepted actions", as_json(records)])
     if checkpoints:
         lines.extend(["## Work checkpoints", as_json(checkpoints)])
+    return "\n\n".join(lines) + "\n"
+
+
+def revision_log(state):
+    lines = ["# Review and revision log"]
+    for key, item in state["feedback"].items():
+        if item.get("kind") != "revision":
+            continue
+        source = item["input_id"]
+        lines.extend([
+            f"## {key} · {item['status']}", f"[Original request](inputs.md#{source})",
+            as_json({field: value for field, value in item.items() if field != "text"}),
+        ])
+        for answer in item.get("answers", []):
+            lines.append(f"[User's answer](inputs.md#{answer['input_id']})")
     return "\n\n".join(lines) + "\n"
 
 
@@ -280,6 +311,7 @@ def render(state, upcoming, receipts):
 
     paths = {
         "inputs.md": input_log(saved["inputs"]),
+        "revisions.md": revision_log(state),
         "learning.md": "# Decisions and knowledge gaps\n\n" + as_json({
             "decisions": state["decisions"], "gaps": state["gaps"], "cycles": state["cycles"],
             "actions": learning_records,
@@ -321,7 +353,13 @@ def resume(state, upcoming, files, saved):
     lines = ["# Resume Kiwi", status, describe_next(state, upcoming)]
     if "id" in upcoming:
         lines.append(f"Pending action receipt: `{upcoming['id']}`")
-    if checkpoint := saved["checkpoints"].get(upcoming.get("id")):
+    checkpoint = saved["checkpoints"].get(upcoming.get("id"))
+    if checkpoint is None and upcoming["kind"] == "implement":
+        matching = [item for item in saved["checkpoints"].values()
+                    if item["kind"] == "implement" and item["target"] == target]
+        if matching:
+            lines.append(f"Earlier phase checkpoint: {matching[-1]['summary']} (check against current scope).")
+    if checkpoint:
         lines.extend([
             f"Latest checkpoint: {checkpoint['summary']}", f"Resume with: {checkpoint['next']}",
         ])
@@ -350,7 +388,7 @@ def resume(state, upcoming, files, saved):
         paths.extend([latest["handoff"], "status.md"])
     if upcoming["kind"] == "implement":
         paths.append(STAGES["plan"][0])
-    paths.extend(["learning.md", "inputs.md"])
+    paths.extend(["learning.md", "revisions.md", "inputs.md"])
     links = [f"- [{path}]({path})" for path in dict.fromkeys(paths) if path in files]
     lines.extend(["## Read for this action", *links])
     return "\n\n".join(lines) + "\n"
