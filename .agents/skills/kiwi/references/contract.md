@@ -10,7 +10,7 @@ Commands accept `--project <directory>` before the verb. Files use UTF-8. A file
 
 ## Session documents and checkpoints
 
-`status` and `next` regenerate missing context files from SQLite. `next` returns `context.resume` and the relevant handoff path when available. Stage-completion receipts return the historical `one_pager` and the AI `handoff`, both relative to the target repository. Show the one-pager to the user. When a stage is awaiting user input, its handoff can exist before its one-pager.
+`status` and `next` regenerate missing context files from SQLite. `next` returns `context.resume` and the relevant handoff path when available. Stage-completion receipts return the historical `one_pager` and the AI `handoff`, both relative to the target repository. The receipt also returns `one_pager_text`, ready to render in chat. Show its full contents before requesting the next action, including after each verified implementation phase. When a stage is awaiting user input, its handoff can exist before its one-pager.
 
 Use `kiwi record checkpoint --file -` to retain unfinished work without closing its action:
 

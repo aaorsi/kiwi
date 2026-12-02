@@ -21,8 +21,8 @@ From a Kiwi source checkout, build and unpack the marketplace archive:
 
 ```sh
 python3 scripts/build_codex_plugin.py
-unzip dist/kiwi-codex-0.2.0.zip -d dist
-codex plugin marketplace add ./dist/kiwi-codex-0.2.0
+unzip dist/kiwi-codex-0.2.1.zip -d dist
+codex plugin marketplace add ./dist/kiwi-codex-0.2.1
 codex plugin add kiwi@kiwi-tools
 ```
 
@@ -56,7 +56,7 @@ Kiwi writes generated Markdown under `.kiwi/context/` in each target repository:
 - `resume.md` points a fresh chat to the current action, pending questions, and relevant handoff. During unfinished work it includes the last saved checkpoint.
 - `inputs.md` retains the original intent and the complete human messages supplied to Kiwi. `learning.md` tracks Key Decisions, Knowledge Gaps, and evidence.
 - Stage handoffs retain the machine-readable detail needed to continue, with a separate handoff for each implementation phase.
-- `updates/` stores a one-pager for each completed stage and each verified implementation phase. Kiwi surfaces its link in chat. `status.md` shows the latest published one-pager.
+- `updates/` stores a one-pager for each completed stage and each verified implementation phase. Kiwi displays the full one-pager in chat before continuing. `status.md` shows the latest published one-pager.
 
 SQLite is the source for these files. Run `kiwi status` or `kiwi next` to regenerate the Markdown after an interruption. Existing project records keep their available history; Kiwi starts capturing verbatim messages when they are supplied through the updated workflow. Keep `.kiwi/` local unless you intend to share project input and history.
 

@@ -8,8 +8,12 @@ description: Run or resume a Rapid Learning Cycles project with an early mockup,
 Use the target repository as the project root. Find [run_kiwi.py](../../../run_kiwi.py) relative to this skill's loaded file in the installed plugin or Kiwi checkout. Run `python3 "<absolute path to run_kiwi.py>" --project "<absolute target repository path>" <command>` for each CLI call. The launcher requires Python 3.11 or newer. If the bundled launcher is absent, use an installed `kiwi` CLI or the launcher in the user's Kiwi checkout. Read [the command contract](references/contract.md) for payloads.
 
 1. Use `status` to refresh the documentation, then start with `.kiwi/context/resume.md` on an existing project. Start a new record with the exact initial workflow message if needed. Record each workflow-relevant user turn verbatim before acting on it. Include the complete message in `message` in addition to any extracted answer or decision. Use `type: note` for process instructions or input that does not change routing.
-2. Call `next`. Read the returned handoff and referenced records needed for this action. When it names a specialist skill, load the sibling skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`. When the receipt includes `one_pager`, show the link and a short summary in chat.
+2. Call `next`. Read the returned handoff and referenced records needed for this action. When it names a specialist skill, load the sibling skill from the same installation and perform the action. For core actions, use the handling below. Submit the result with `record <id> --file -`.
 3. Continue until `complete`, `wait`, or the user asks to pause. A `wait` response lists pending user-owned work. Show or refer to the recorded question, and resume when the user responds. Optional reviews and delivery summaries are opportunities to steer subsequent work. Scheduling future work stays within the authorized goal.
+
+## Show every completed phase update
+
+When a `record` receipt includes `one_pager_text`, display the full Markdown in a standalone, user-visible chat update before calling `next` again or ending the run. This applies to each completed workflow stage and each verified implementation phase. You may add a link to the saved one-pager. Show each update once, including after a retry if the original receipt was never shown. Continue after showing it unless the next action actually needs the user's judgment.
 
 ## Keep the handoff usable
 

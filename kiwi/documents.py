@@ -197,8 +197,7 @@ def input_log(entries):
     return "\n\n".join(chunks) + "\n"
 
 
-def one_pager(update, *, history):
-    handoff = f"../{update['handoff']}" if history else update["handoff"]
+def one_pager(update, *, handoff_prefix=None):
     lines = [
         f"# Project update · {update['stage']}", f"As of {update['at']}",
         "## Where we are", update["goal"], update["progress"],
@@ -214,7 +213,8 @@ def one_pager(update, *, history):
     lines.extend(["## What happens next", update["next"]])
     if update["attention"]:
         lines.extend(["## Needs your input", update["attention"]])
-    lines.append(f"[Stage handoff]({handoff})")
+    if handoff_prefix is not None:
+        lines.append(f"[Stage handoff]({handoff_prefix}{update['handoff']})")
     return "\n\n".join(lines) + "\n"
 
 
@@ -307,9 +307,9 @@ def render(state, upcoming, receipts):
 
     updates = saved["updates"]
     for update in updates:
-        paths[update["file"]] = one_pager(update, history=True)
+        paths[update["file"]] = one_pager(update, handoff_prefix="../")
     if updates:
-        paths["status.md"] = one_pager(updates[-1], history=False)
+        paths["status.md"] = one_pager(updates[-1], handoff_prefix="")
 
     paths["resume.md"] = resume(state, upcoming, paths, saved)
     return paths

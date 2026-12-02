@@ -411,6 +411,29 @@ class ProjectTest(unittest.TestCase):
         self.assertIn("End-to-end regression checks", (context / "07-final-review.md").read_text())
         self.assertEqual(len(list((context / "updates").glob("*.md"))), 7)
 
+    def test_completed_phase_returns_full_one_pager_for_chat(self):
+        self.intake(slices={
+            "demo": slice_plan("See a projection", "Chart renders"),
+            "export": slice_plan("Export a forecast", "CSV downloads", ("demo",)),
+        })
+        result = {
+            "status": "verified", "artifact": "demo.html", "prototype_evidence": "Open sample chart.",
+            "verification": {"Chart renders": "Chart renders with fixture data."},
+        }
+        action = self.action("implement", "demo")
+        receipt = self.project.record(action["id"], result)
+        saved = (Path(self.root) / receipt["one_pager"]).read_text()
+        self.assertEqual(receipt["one_pager_text"], saved.split("\n\n[Stage handoff]", 1)[0] + "\n")
+        self.assertIn("## Main decisions", receipt["one_pager_text"])
+        self.assertIn("Export a forecast", receipt["one_pager_text"])
+        self.assertEqual(self.project.record(action["id"], result)["one_pager_text"], receipt["one_pager_text"])
+        export = self.submit("implement", {
+            "status": "verified", "artifact": "forecast.csv", "prototype_evidence": "Open the fixture export.",
+            "verification": {"CSV downloads": "Downloaded fixture CSV."},
+        }, "export")
+        self.assertIn("Project update · Implementation · export", export["one_pager_text"])
+        self.assertNotEqual(receipt["one_pager"], export["one_pager"])
+
     def test_documentation_write_failure_blocks_promotion_and_is_repairable(self):
         self.submit("intake", {"hypothesis": "Check stock."})
         self.submit("challenge", {

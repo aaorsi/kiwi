@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from .documents import (
     DIRECTORY, add_update, capture_checkpoint, capture_input, documentation, handoff_for,
-    publish, render,
+    one_pager, publish, render,
 )
 from .updates import apply_result, user_input
 from .workflow import ACTION_SKILLS, WorkflowError, new_project, next_action, object_value
@@ -123,6 +123,7 @@ class Project:
         for item in reversed(documentation(state)["updates"]):
             if item["trigger"] == trigger:
                 reply["one_pager"] = f"{DIRECTORY}/{item['file']}"
+                reply["one_pager_text"] = one_pager(item)
                 reply["handoff"] = f"{DIRECTORY}/{item['handoff']}"
                 break
         return reply
