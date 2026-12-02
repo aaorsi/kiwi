@@ -25,8 +25,9 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 | Action | Result object |
 |---|---|
 | codebase-review | `{"summary":"What runs today","related_flow":"Where the requested change meets the code","entry_points":["Relevant entry point"],"constraints":["Behavior or convention to preserve"],"verification":["Test command and whether it was run"],"unknowns":[],"evidence":[{"path":"src/app.py","observation":"Main application entry point"}]}` Evidence paths must point to files in the target repository. |
-| intake | `{"hypothesis":"Revisable interpretation of the user's intent"}`, with optional `assumptions`. To ask a consequential early question, return `{"question":"Exact question shown to the user"}` and resume intake after the reply. |
-| challenge | `{"direction":"proceed","comparison":"How the proposed direction compares with precedent","recommendation":"What to do and why","evidence":["Source link or concrete search result"]}`. Use `"direction":"ask"` with `question` when a material concept choice belongs to the user. |
+| intake | Send several neutral questions as `{"questions":["Who uses this?","What would they do with it?"]}`. A follow-up can use `question`. After replies to several distinct questions, return `{"hypothesis":"Revisable interpretation of the user's intent"}` with optional `assumptions`. |
+| frame-learning | `{"key_decisions":{"view":{"question":"Which viewpoint helps?","needed_by":"mockup","why":"It shapes the central journey."}},"knowledge_gaps":{"precedent":{"question":"What approaches are established?","decision":"view","method":"research"}}}`. Each decision has a gap. Timing is `mockup`, `plan`, or `implementation`; learning method is `research`, `user`, `mockup`, or `experiment`. |
+| challenge | `{"direction":"proceed","comparison":"How the proposed direction compares with precedent","recommendation":"What to do and why","evidence":["Source link or concrete search result"],"gap_findings":{"precedent":"What the comparison established"}}`. Record findings for research gaps due before the mockup. Use `"direction":"ask"` with `question` when a material concept choice belongs to the user. |
 | mockup | `{"artifact":"Nonfunctional mockup path or URL","journey":"Representative end-to-end journey illustrated"}`, plus `question` when the mockup depends on a user decision. |
 | plan | A plan object, described below. Every new planned phase needs a runnable `prototype` description. |
 | open-cycle | `{"minutes":30}`. The engine supplies the gaps. |
@@ -81,7 +82,7 @@ Send the full user message in `message` exactly as it arrived, including whitesp
 ```json
 {"type":"stage-answer","target":"intake","text":"I reorder during the Monday shift change."}
 {"type":"stage-answer","target":"challenge","text":"Use an item action list, as in the example."}
-{"type":"stage-answer","target":"mockup","text":"Show quantities before the action list.","redo_mockup":true}
+{"type":"stage-answer","target":"mockup","text":"Show quantities before the action list.","redo_mockup":true,"authorized":true}
 {"type":"answer","target":"forecast-horizon","text":"I reorder every Monday."}
 {"type":"decision","target":"model","message":"Let’s use the baseline. It is easier to explain.","choice":"Use the baseline","rationale":"Easier to explain","evidence":[],"revisit_if":"Backtest error exceeds the agreed threshold"}
 {"type":"decision","target":"model","delegate":true,"text":"You can decide which model to use."}
@@ -89,7 +90,7 @@ Send the full user message in `message` exactly as it arrived, including whitesp
 {"type":"feedback","id":"first-demo","artifact":"demo URL or commit","slice":"forecast","text":"Show uncertainty too.","authorized":true}
 ```
 
-Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
+Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. Use `redo_mockup` only when the user requests or authorizes a revision to a mockup already shown. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
 
 ## Review and revise
 

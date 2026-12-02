@@ -7,7 +7,7 @@ description: Challenge an articulated Kiwi product direction using precedent, or
 
 ## Challenge the direction after context capture
 
-Start from the user's goal, constraints, and own framing. Look for credible precedent in the repo, comparable products, primary research, or official materials. Compare the proposed design with a relevant established approach. Explain what the precedent achieved, how closely it matches this project, and where the comparison is uncertain. Track the sources checked and what they establish. If no good analogue was found, say so and explain where you looked.
+Read the captured goal, constraints, and learning agenda. Prioritize research Knowledge Gaps linked to decisions needed before the first mockup. Record a finding against each of those gap IDs, including an inconclusive result when evidence is thin. Look for credible precedent in the repo, comparable products, primary research, or official materials. Compare the proposed design with a relevant established approach. Explain what the precedent achieved, how closely it matches this project, and where the comparison is uncertain. Track the sources checked and what they establish. If no good analogue was found, say so and explain where you looked.
 
 Look for evidence that supports and weakens both the user's approach and your preferred alternative. Use the same criteria for each. If the proposed approach fits the evidence, say why. If it looks ineffective, say where it is likely to fail and what a credible alternative would improve. When the evidence is thin, identify what the smallest useful test could settle.
 

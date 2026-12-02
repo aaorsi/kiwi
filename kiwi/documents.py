@@ -20,6 +20,7 @@ STAGES = {
 }
 ACTION_STAGES = {
     "codebase-review": "codebase",
+    "frame-learning": "design",
     "codebase": ("00-codebase-context.md", "Existing codebase"),
     "intake": "design", "challenge": "design", "mockup": "mockup", "plan": "plan",
     "implement": "implement", "review": "review", "harden": "harden", "final-review": "final-review",
@@ -100,7 +101,7 @@ def add_update(state, action, payload, upcoming, now, trigger):
     kind = action["kind"]
     stage = ACTION_STAGES.get(kind)
     lifecycle = state.get("lifecycle")
-    if not stage:
+    if not stage or kind == "frame-learning":
         return None
 
     design = lifecycle or {}
@@ -243,9 +244,10 @@ def handoff(state, stage, target, records, checkpoints):
         "codebase": lambda: {"inventory": state.get("codebase")},
         "design": lambda: {
             "hypotheses": state["hypotheses"], "assumptions": state.get("assumptions", []),
-            "challenge": lifecycle.get("challenge"),
-            "questions": [item["question"] for item in lifecycle.get("discussion", [])
-                          if item["stage"] in ("intake", "challenge")],
+            "learning_frame": lifecycle.get("learning_frame"), "challenge": lifecycle.get("challenge"),
+            "questions": [question for item in lifecycle.get("discussion", [])
+                          if item["stage"] in ("intake", "challenge")
+                          for question in item.get("questions", [item["question"]])],
         },
         "mockup": lambda: {
             "current": lifecycle.get("mockup"), "versions": lifecycle.get("mockups", []),
@@ -323,6 +325,7 @@ def render(state, upcoming, receipts):
         "inputs.md": input_log(saved["inputs"]),
         "revisions.md": revision_log(state),
         "learning.md": "# Decisions and knowledge gaps\n\n" + as_json({
+            "design_learning": (state.get("lifecycle") or {}).get("learning_frame"),
             "decisions": state["decisions"], "gaps": state["gaps"], "cycles": state["cycles"],
             "actions": learning_records,
         }) + "\n",
@@ -380,7 +383,9 @@ def resume(state, upcoming, files, saved):
     if upcoming["kind"] == "wait":
         blocked = upcoming.get("blocked_by", [])
         lines.append("Waiting on: " + ", ".join(blocked))
-        if upcoming.get("question"):
+        if upcoming.get("questions"):
+            lines.extend(f"- {question}" for question in upcoming["questions"])
+        elif upcoming.get("question"):
             lines.append(upcoming["question"])
         for key in blocked:
             if key in state["gaps"]:

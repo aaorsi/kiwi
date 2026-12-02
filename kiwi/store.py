@@ -67,6 +67,9 @@ class Project:
         if row is None:
             raise WorkflowError("No project here. Run kiwi start first.")
         state = json.loads(row[0])
+        lifecycle = state.get("lifecycle")
+        if lifecycle and not lifecycle["context"]:
+            lifecycle.setdefault("learning_frame", None)
         documentation(state)
         return state
 

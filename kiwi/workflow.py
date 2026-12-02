@@ -21,6 +21,7 @@ def new_project(intent, mode="new"):
         "completion": None,
         "lifecycle": {
             "context": False,
+            "learning_frame": None,
             "challenge": None,
             "mockup": None,
             "planned": False,
@@ -76,6 +77,7 @@ def lookup(state, collection, key):
 ACTION_SKILLS = {
     "codebase-review": "kiwi-codebase",
     "intake": "kiwi-clarify",
+    "frame-learning": "kiwi-clarify",
     "ask": "kiwi-clarify",
     "challenge": "kiwi-research",
     "mockup": "kiwi-mockup",
@@ -126,9 +128,12 @@ def before_delivery(lifecycle):
         return action(
             "wait", "A product direction or preference needs your input.",
             blocked_by=[pending["stage"]], question=pending["question"],
+            **({"questions": pending["questions"]} if "questions" in pending else {}),
         )
     if not lifecycle["context"]:
         return action("intake", "Capture the user's context before proposing solutions.")
+    if "learning_frame" in lifecycle and lifecycle["learning_frame"] is None:
+        return action("frame-learning", "Identify Key Decisions and Knowledge Gaps before challenging the idea.")
     if lifecycle["challenge"] is None:
         return action("challenge", "Research precedent and challenge the proposed direction.")
     if lifecycle["mockup"] is None:

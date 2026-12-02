@@ -36,13 +36,40 @@ class ProjectTest(unittest.TestCase):
         action = self.action(kind, target)
         return self.project.record(action["id"], payload)
 
+    def ask_context(self):
+        questions = ["What happens before a reorder?", "What would make the result actionable?"]
+        self.submit("intake", {"questions": questions})
+        self.assertEqual(self.action("wait")["questions"], questions)
+        self.project.record("input", {
+            "type": "stage-answer", "target": "intake",
+            "text": "I count stock first. I need to know what to order.",
+        })
+
+    def frame_learning(self):
+        return self.submit("frame-learning", {
+            "key_decisions": {
+                "display": {"question": "What should the view show?", "needed_by": "mockup",
+                            "why": "It changes the experience."},
+            },
+            "knowledge_gaps": {
+                "view-precedent": {"question": "Which established views support this decision?",
+                                   "decision": "display", "method": "research"},
+            },
+        })
+
+    def capture_context(self, hypothesis):
+        self.ask_context()
+        self.submit("intake", {"hypothesis": hypothesis})
+        self.frame_learning()
+
     def prepare_design(self):
-        self.submit("intake", {"hypothesis": "A planner can use a forecast when deciding what to reorder."})
+        self.capture_context("A planner can use a forecast when deciding what to reorder.")
         self.submit("challenge", {
             "direction": "proceed",
             "comparison": "A forecast-only view fits the initial goal.",
             "recommendation": "Keep the proposed direction.",
             "evidence": ["Reviewed two comparable tools."],
+            "gap_findings": {"view-precedent": "The source comparison was recorded."},
         })
         self.submit("mockup", {"artifact": "mock.html", "journey": "From a sample input to reorder guidance."})
 
@@ -163,6 +190,7 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(self.project.status()["decisions"]["horizon"]["outcomes"][0]["source"], "user")
 
     def test_receipts_are_atomic_and_restart_safe(self):
+        self.ask_context()
         action = self.action("intake")
         self.assertEqual(Project(self.root).next()["id"], action["id"])
         with self.assertRaises(WorkflowError):
@@ -259,15 +287,18 @@ class ProjectTest(unittest.TestCase):
         self.assertNotIn("alert", self.project.status()["slices"])
 
     def test_challenge_waits_for_a_material_design_pivot_before_mockup(self):
-        self.submit("intake", {"question": "What happens just before Monday's reorder?"})
+        self.submit("intake", {"questions": ["What happens just before Monday's reorder?",
+                                             "What information helps you choose?"]})
         self.assertEqual(self.action("wait")["blocked_by"], ["intake"])
         self.project.record("input", {"type": "stage-answer", "target": "intake", "text": "I count stock."})
         self.submit("intake", {"hypothesis": "A planner needs reorder guidance after counting stock."})
+        self.frame_learning()
         self.submit("challenge", {
             "direction": "ask",
             "comparison": "Comparable tools give a short action list.",
             "recommendation": "Consider an action list instead of a forecast chart.",
             "evidence": ["Comparable design evidence"],
+            "gap_findings": {"view-precedent": "The source comparison was recorded."},
             "question": "Which would help more after counting, a chart or an action list?",
         })
         self.assertEqual(self.action("wait")["blocked_by"], ["challenge"])
@@ -278,7 +309,7 @@ class ProjectTest(unittest.TestCase):
         })
         self.assertEqual(self.action("wait")["blocked_by"], ["mockup"])
         self.project.record("input", {
-            "type": "stage-answer", "target": "mockup", "text": "Show quantities first.", "redo_mockup": True,
+            "type": "stage-answer", "target": "mockup", "text": "Show quantities first.", "redo_mockup": True, "authorized": True,
         })
         self.submit("mockup", {"artifact": "second.html", "journey": "See quantities, then act."})
         self.action("plan")
@@ -305,7 +336,7 @@ class ProjectTest(unittest.TestCase):
         self.project.record("input", {
             "type": "revise-intent", "text": "The warehouse manager, rather than a planner, needs alerts.",
         })
-        self.action("challenge")
+        self.action("frame-learning")
         self.assertEqual(len(self.project.status()["lifecycle"]["challenges"]), 1)
 
     def test_requires_a_phase_prototype_and_runs_reviews_in_order(self):
@@ -435,10 +466,11 @@ class ProjectTest(unittest.TestCase):
         self.assertNotEqual(receipt["one_pager"], export["one_pager"])
 
     def test_documentation_write_failure_blocks_promotion_and_is_repairable(self):
-        self.submit("intake", {"hypothesis": "Check stock."})
+        self.capture_context("Check stock.")
         self.submit("challenge", {
             "direction": "proceed", "comparison": "Existing examples use a short list.",
             "recommendation": "Show a list.", "evidence": ["Comparable designs"],
+            "gap_findings": {"view-precedent": "The source comparison was recorded."},
         })
         pending = self.action("mockup")
         handoff = Path(self.root) / ".kiwi/context/02-mockup.md"
@@ -456,9 +488,10 @@ class ProjectTest(unittest.TestCase):
         self.action("plan")
 
     def test_pending_mockup_question_delays_promotion_until_user_answer(self):
-        self.submit("intake", {"hypothesis": "Check stock."})
+        self.capture_context("Check stock.")
         self.submit("challenge", {
             "direction": "proceed", "comparison": "Similar tools show actions.", "recommendation": "Use a list.",
+            "gap_findings": {"view-precedent": "The source comparison was recorded."},
             "evidence": ["Comparable example"],
         })
         recorded = self.submit("mockup", {
@@ -466,6 +499,11 @@ class ProjectTest(unittest.TestCase):
         })
         self.assertNotIn("one_pager", recorded)
         self.action("wait")
+        with self.assertRaisesRegex(WorkflowError, "explicit user-authorized change"):
+            self.project.record("input", {
+                "type": "stage-answer", "target": "mockup", "text": "Yes.", "redo_mockup": True,
+            })
+        self.assertEqual(self.action("wait")["blocked_by"], ["mockup"])
         response = self.project.record("input", {
             "type": "stage-answer", "target": "mockup", "text": "Yes.",
             "message": "Yes. Keep the sort order as shown.",
@@ -576,9 +614,11 @@ class ProjectTest(unittest.TestCase):
             "status": "apply", "reason": "A different audience needs a new design challenge.",
             "hypothesis": "Warehouse staff can identify the reorder quantities before selecting items.",
         }, "new-audience")
+        self.frame_learning()
         self.submit("challenge", {
             "direction": "proceed", "comparison": "A short list supports the warehouse workflow.",
             "recommendation": "Keep the list.", "evidence": ["Comparable design"],
+            "gap_findings": {"view-precedent": "The source comparison was recorded."},
         })
         self.submit("mockup", {"artifact": "warehouse.html", "journey": "Review the items and their quantities."})
         update = self.submit("plan", {"summary": "The existing phases still cover the revised journey."})
@@ -637,6 +677,36 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(self.project.status()["mode"], "new")
         self.action("intake")
         self.assertFalse((Path(self.root) / ".kiwi/context/00-codebase-context.md").exists())
+
+    def test_context_questions_and_learning_frame_precede_the_first_mockup(self):
+        action = self.action("intake")
+        with self.assertRaisesRegex(WorkflowError, "several context questions"):
+            self.project.record(action["id"], {"hypothesis": "Show a forecast."})
+        self.submit("intake", {"question": "Who uses the result?"})
+        self.action("wait")
+        self.project.record("input", {"type": "stage-answer", "target": "intake", "text": "A planner."})
+        action = self.action("intake")
+        with self.assertRaisesRegex(WorkflowError, "several context questions"):
+            self.project.record(action["id"], {"hypothesis": "A planner needs a forecast."})
+        self.submit("intake", {"question": "What does the planner do with the result?"})
+        self.project.record("input", {"type": "stage-answer", "target": "intake", "text": "Place an order."})
+        self.submit("intake", {"hypothesis": "A planner uses the forecast to place an order."})
+        frame = self.action("frame-learning")
+        with self.assertRaisesRegex(WorkflowError, "Key Decision"):
+            self.project.record(frame["id"], {"key_decisions": {}, "knowledge_gaps": {}})
+        self.frame_learning()
+        challenge = self.action("challenge")
+        result = {
+            "direction": "proceed", "comparison": "Nearby examples show forecasts.",
+            "recommendation": "Show the forecast.", "evidence": ["Comparison fixture"],
+        }
+        with self.assertRaisesRegex(WorkflowError, "research gap"):
+            self.project.record(challenge["id"], result)
+        self.project.record(challenge["id"], {**result, "gap_findings": {"view-precedent": "See fixture."}})
+        self.action("mockup")
+        context = Path(self.root) / ".kiwi/context"
+        self.assertIn("view-precedent", (context / "learning.md").read_text())
+        self.assertEqual(self.project.status()["lifecycle"].get("mockups", []), [])
 
     def test_cli_start_and_status(self):
         def invoke(*args, input=None):

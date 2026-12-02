@@ -21,8 +21,8 @@ From a Kiwi source checkout, build and unpack the marketplace archive:
 
 ```sh
 python3 scripts/build_codex_plugin.py
-unzip dist/kiwi-codex-0.4.0.zip -d dist
-codex plugin marketplace add ./dist/kiwi-codex-0.4.0
+unzip dist/kiwi-codex-0.5.0.zip -d dist
+codex plugin marketplace add ./dist/kiwi-codex-0.5.0
 codex plugin add kiwi@kiwi-tools
 ```
 
@@ -47,9 +47,9 @@ For a new workflow, tell Kiwi whether you’re starting a new project or extendi
 
 From the CLI, choose `kiwi start --mode new` or `kiwi start --mode existing` with `--intent-file`. If the repository already has a Kiwi workflow, resume it or use Kiwi Review to change its scope.
 
-1. Capture the intent and design context in the user's terms. Ask about the goal or the main journey where it changes the design.
+1. Ask several open context questions and capture the intent in the user's terms. Identify Key Decisions and map them to Knowledge Gaps before proposing a direction.
 2. Challenge the direction with relevant precedent. Surface what has worked before, how it fits, and any consequential choice the user needs to make.
-3. Show a nonfunctional mockup of a representative end-to-end journey.
+3. Show the first nonfunctional mockup once the design challenge is complete. Use one representative end-to-end journey.
 4. Plan the implementation phases from the mockup. Give each phase a runnable prototype and acceptance checks.
 5. Implement and demonstrate each phase. Timebox implementation research and technical experiments around consequential choices.
 6. Review the main flow, address relevant edge cases and fallbacks, then run the final review.

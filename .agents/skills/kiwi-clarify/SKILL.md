@@ -1,16 +1,24 @@
 ---
 name: kiwi-clarify
-description: Elicit the user's product intent and ask decision-relevant questions without steering toward an agent-proposed solution. Handles Kiwi intake and ask actions.
+description: Elicit product context without steering the user, then frame the Key Decisions and Knowledge Gaps that guide Kiwi's design challenge.
 ---
 
 # Clarify intent
 
-For intake, preserve the original statement and propose a short Core Hypothesis describing the user, desired outcome, and purpose. Identify the central journey and what success looks like. Capture the context before the separate, evidence-backed design challenge. Label inferred details as assumptions and make them easy to revise.
+## Intake
 
-Reflect the goal in plain language and keep your assessment separate. If a premise seems shaky, name it as an assumption and ask for an example or evidence that would clarify it. Use wording that leaves room for the user's idea to work. Carry consequential concerns into the design challenge so they can be investigated.
+Begin with several open, neutral questions. Ask about the user, their current workflow, the outcome they want, and what would count as success. Use the original message, available codebase context, and earlier answers to choose the questions. Group related questions in a short batch. Ask focused follow-ups when the answers leave an important part of the idea unclear.
 
-Before asking, identify what plausible answers would change and whether that choice is due. Check prior answers, the repo, and what could be learned by trying a mock. Defer low-impact edge cases to the slice they affect. One consequential question per turn is a useful default, with more room when the user wants to explore.
+Keep recommendations, comparisons of proposed solutions, and artifacts for later actions. During intake, give the user room to describe the problem in their own terms. Reflect it plainly after the answers. When the context is sufficient, record a short Core Hypothesis and label inferred details as assumptions.
 
-Start with an open request for an actual example, contrast, or moment of success. For a consequential product choice, get the user's own criteria before suggesting a direction. If they need help, offer concrete alternatives in neutral terms and leave room for an answer outside the options. A general assent to a bundled proposal applies to that proposal. Keep any assumptions within it visible.
+An intake reply returns to the intake action. Use the `questions` result and `stage-answer` input to retain the full exchange.
 
-For a Kiwi `ask` action, record the actual question. If useful independent work is available, continue. Record a user reply only after it arrives. If the user wants to explore the question by seeing something first, record that preference and plan the smallest relevant prototype.
+## Frame learning
+
+Before challenging the design, identify the Key Decisions that could change the direction. Give each a point by which it matters and a linked Knowledge Gap. List more than one when the context surfaces distinct uncertainties. Choose the smallest appropriate learning method for each gap. Use research for precedent and facts, user input for preferences, a mockup for feedback on the intended experience, and an experiment for feasibility.
+
+Record the agenda using the `frame-learning` action. Leave edge cases and reversible details for the delivery phase where they matter. Record a gap as open when you still need evidence.
+
+## Later learning questions
+
+For a Kiwi `ask` action, explain why the specific answer is needed and record the actual question. Continue independent work where possible. If the user would learn more by trying something, record that observation and route it through the appropriate planned prototype or an explicit Kiwi review.
