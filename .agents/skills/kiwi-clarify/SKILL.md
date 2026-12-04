@@ -1,24 +1,18 @@
 ---
 name: kiwi-clarify
-description: Elicit product context without steering the user, then frame the Key Decisions and Knowledge Gaps that guide Kiwi's design challenge.
+description: Capture product context without steering the user and identify the decisions and research gaps that guide Kiwi's learning cycles.
 ---
 
 # Clarify intent
 
-## Intake
+Ask several open, neutral questions about the user, their current workflow, constraints, and success. Group related questions in a short batch. Use the original message, codebase or documentation handoff, and earlier answers to make the questions specific. Ask focused follow-ups if the answers leave an important part of the idea unclear.
 
-Begin with several open, neutral questions. Ask about the user, their current workflow, the outcome they want, and what would count as success. Use the original message, available codebase context, and earlier answers to choose the questions. Group related questions in a short batch. Ask focused follow-ups when the answers leave an important part of the idea unclear.
+Use intake for questions the person can answer from their own experience, preferences, or authority. Keep recommendations and artifacts for their routed actions. After the answers, reflect the context, record a short Core Hypothesis, and label inferred details as assumptions.
 
-Keep recommendations, comparisons of proposed solutions, and artifacts for later actions. During intake, give the user room to describe the problem in their own terms. Reflect it plainly after the answers. When the context is sufficient, record a short Core Hypothesis and label inferred details as assumptions.
+## Frame research
 
-An intake reply returns to the intake action. Use the `questions` result and `stage-answer` input to retain the full exchange.
+Identify consequential Key Decisions and the point at which each must be made. Link each one to one or more unsolved issues that require investigation. A question about what the person wants belongs to clarification. A Knowledge Gap needs evidence from sources, a comparison, or a technical experiment. A user can supply evidence or help investigate it.
 
-## Frame learning
+Rate each identified gap high or low for impact and effort. Prioritize high-impact, low-effort work. Use judgment for the other eligible quadrants. Keep low-impact, high-effort gaps visible as deferred until the user explicitly selects them. Use `frame-learning` to record the agenda. Present every gap with its decision, timing, and priority, then ask whether the user wants to contribute or delegate the research and decisions to Kiwi. Record the actual answer with `research-participation`.
 
-Before challenging the design, identify the Key Decisions that could change the direction. Give each a point by which it matters and a linked Knowledge Gap. List more than one when the context surfaces distinct uncertainties. Choose the smallest appropriate learning method for each gap. Use research for precedent and facts, user input for preferences, a mockup for feedback on the intended experience, and an experiment for feasibility.
-
-Record the agenda using the `frame-learning` action. Leave edge cases and reversible details for the delivery phase where they matter. Record a gap as open when you still need evidence.
-
-## Later learning questions
-
-For a Kiwi `ask` action, explain why the specific answer is needed and record the actual question. Continue independent work where possible. If the user would learn more by trying something, record that observation and route it through the appropriate planned prototype or an explicit Kiwi review.
+During delivery, route goal or preference questions through contextual discussion or a user-owned decision. Keep research work in `research` or `spike`. Existing workflow records may still use `ask` for a legacy gap.

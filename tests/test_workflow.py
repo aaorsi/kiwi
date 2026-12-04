@@ -27,6 +27,11 @@ class ProjectTest(unittest.TestCase):
         self.project = Project(self.root, lambda: self.now)
         self.project.start("I need to know what to reorder on Monday.\n")
 
+        with self.project.transaction() as database:
+            state = self.project.load(database)
+            state["lifecycle"].pop("flow")
+            self.project.save(database, state)
+
     def action(self, kind, target=None):
         action = self.project.next()
         self.assertEqual((action["kind"], action["target"]), (kind, target))

@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from .workflow import (
-    WorkflowError, choice, dependent_slices, identifier, lookup, object_value, statement, text_list,
+    WorkflowError, choice, dependent_slices, gap_priority, identifier, lookup, object_value, statement, text_list,
 )
 
 
@@ -55,16 +55,28 @@ def add_records(state, payload):
         lookup(state, "decisions", data.get("decision"))
         if key in state["gaps"]:
             raise WorkflowError(f"Gap {key} already exists")
+        revised = (state.get("lifecycle") or {}).get("flow") == 2
+        methods = ("spike", "research") if revised else ("ask", "prototype", "spike", "research")
         state["gaps"][key] = {
             "decision": data["decision"],
             "question": statement(data.get("question"), "gap question"),
-            "method": choice(data.get("method"), ("ask", "prototype", "spike", "research"), "method"),
+            "method": choice(data.get("method"), methods, "research method"),
             "status": "open",
             "attempts": [],
         }
+        if revised:
+            gap = state["gaps"][key]
+            gap.update(rating(data))
+            included = (state["lifecycle"].get("participation") or {}).get("include_gaps", [])
+            if gap_priority(gap) == 3 and key not in included:
+                gap["status"] = "deferred"
+                gap["attempts"].append({"reason": "Low impact and high effort; user selection required."})
 
     for key in text_list(payload.get("retry_gaps", []), "retry gaps"):
         gap = lookup(state, "gaps", key)
+        included = ((state.get("lifecycle") or {}).get("participation") or {}).get("include_gaps", [])
+        if "impact" in gap and gap_priority(gap) == 3 and key not in included:
+            raise WorkflowError("Low-impact, high-effort research needs explicit user selection")
         if gap["status"] != "deferred":
             raise WorkflowError(f"Gap {key} is not deferred")
         gap["status"] = "open"
@@ -147,7 +159,11 @@ def request_direction(lifecycle, stage, question):
     })
 
 
-def capture_learning_frame(payload):
+def rating(item):
+    return {key: choice(item.get(key), ("low", "high"), key) for key in ("impact", "effort")}
+
+
+def capture_learning_frame(payload, *, revised):
     decisions = {}
     for key, item in object_value(payload.get("key_decisions"), "Key Decisions").items():
         identifier(key)
@@ -164,11 +180,14 @@ def capture_learning_frame(payload):
         decision = identifier(item.get("decision"))
         if decision not in decisions:
             raise WorkflowError(f"Knowledge Gap {key} must link to a Key Decision")
+        methods = ("research", "experiment") if revised else ("research", "user", "mockup", "experiment")
         gaps[key] = {
             "question": statement(item.get("question"), "gap question"),
             "decision": decision,
-            "method": choice(item.get("method"), ("research", "user", "mockup", "experiment"), "learning method"),
+            "method": choice(item.get("method"), methods, "learning method"),
         }
+        if revised:
+            gaps[key].update(rating(item))
     if not decisions or set(decisions) != {item["decision"] for item in gaps.values()}:
         raise WorkflowError("Identify at least one Key Decision and a Knowledge Gap for each decision")
     return {"key_decisions": decisions, "knowledge_gaps": gaps}
@@ -213,7 +232,52 @@ def challenge_findings(lifecycle, payload):
     return {key: statement(value, "gap finding") for key, value in findings.items()}
 
 
-def early_stage(state, kind, payload):
+def record_research(lifecycle, action, payload):
+    kind = action["kind"]
+    frame = lifecycle["learning_frame"]
+    gaps = frame["knowledge_gaps"]
+    scheduled = action["gaps"]
+    findings = object_value(payload.get("findings", {}), "research findings")
+    if set(findings) != set(scheduled):
+        raise WorkflowError("Supply a finding for every scheduled gap in this research round")
+    recorded = {}
+    for key in scheduled:
+        item = object_value(findings[key], "research finding")
+        status = choice(item.get("status"), ("resolved", "inconclusive", "deferred"), "finding status")
+        if status == "deferred" and gap_priority(gaps[key]) == 0:
+            raise WorkflowError("Attempt high-impact, low-effort research before the decision")
+        evidence = text_list(item.get("evidence"), "supporting evidence", empty=status == "deferred")
+        recorded[key] = {
+            "status": status,
+            "finding": statement(item.get("finding"), "research finding"),
+            "evidence": evidence,
+        }
+    decisions = object_value(payload.get("key_decision_outcomes", {}), "Key Decision outcomes")
+    due = {gaps[key]["decision"] for key in scheduled}
+    if set(decisions) != due:
+        raise WorkflowError("Record an outcome for each decision informed by this round")
+    outcomes = {}
+    for key, item in decisions.items():
+        item = object_value(item, "Key Decision outcome")
+        sources = text_list(item.get("gaps"), "supporting gap IDs", empty=False)
+        if any(source not in recorded or gaps[source]["decision"] != key for source in sources):
+            raise WorkflowError("Decision evidence must refer to linked findings from this round")
+        outcomes[key] = {
+            "choice": statement(item.get("choice"), "decision or provisional choice"),
+            "rationale": statement(item.get("rationale"), "decision rationale"),
+            "gaps": sources,
+            "source": "kiwi",
+            "provisional": any(value["status"] != "resolved" for gap, value in recorded.items()
+                               if gaps[gap]["decision"] == key),
+        }
+    contribution = lifecycle["participation"]["mode"] == "collaborate" and bool(due)
+    if contribution or payload.get("direction") == "ask":
+        request_direction(lifecycle, kind, payload.get("question"))
+    return {"findings": recorded, "outcomes": outcomes}
+
+
+def early_stage(state, action, payload):
+    kind = action["kind"]
     lifecycle = state["lifecycle"]
     if {"slices", "decisions", "gaps", "cycle", "finish"}.intersection(payload):
         raise WorkflowError("Delivery planning starts after the mockup")
@@ -228,17 +292,33 @@ def early_stage(state, kind, payload):
         })
         lifecycle["context"] = True
     elif kind == "frame-learning":
-        lifecycle["learning_frame"] = capture_learning_frame(payload)
+        lifecycle["learning_frame"] = capture_learning_frame(payload, revised=lifecycle.get("flow") == 2)
+    elif kind == "plan-research":
+        lifecycle["plan_research"] = record_research(lifecycle, action, payload)
+    elif kind == "refined-mockup":
+        artifact = statement(payload.get("artifact"), "refined mockup artifact")
+        if artifact == lifecycle["mockup"]["artifact"]:
+            raise WorkflowError("Save the second mockup separately from the initial mockup")
+        lifecycle["refined_mockup"] = {
+            "artifact": artifact, "journey": statement(payload.get("journey"), "refined journey"),
+            "changes": text_list(payload.get("changes"), "changes from the initial mockup", empty=False),
+            "functional": text_list(payload.get("functional"), "functional requirements", empty=False),
+            "nonfunctional": text_list(payload.get("nonfunctional"), "non-functional requirements", empty=False),
+            "design_basis": statement(payload.get("design_basis"), "decisions and unresolved gaps informing the mockup"),
+        }
+        if "question" in payload:
+            request_direction(lifecycle, kind, payload["question"])
     elif kind == "challenge":
         disposition = choice(payload.get("direction"), ("proceed", "ask"), "design direction")
         lifecycle["challenge"] = {
             "comparison": statement(payload.get("comparison"), "comparison with precedent"),
             "recommendation": statement(payload.get("recommendation"), "design recommendation"),
             "evidence": text_list(payload.get("evidence"), "research evidence", empty=False),
-            "gap_findings": challenge_findings(lifecycle, payload),
+            **(record_research(lifecycle, action, payload) if lifecycle.get("flow") == 2
+               else {"gap_findings": challenge_findings(lifecycle, payload)}),
         }
         lifecycle.setdefault("challenges", []).append(lifecycle["challenge"])
-        if disposition == "ask":
+        if disposition == "ask" and lifecycle.get("flow") != 2:
             request_direction(lifecycle, kind, payload.get("question"))
     else:
         lifecycle["mockup"] = {
@@ -274,6 +354,8 @@ def checkpoint(state, kind, payload):
         invalidate_reviews(state)
     else:
         lifecycle[kind] = record
+        if kind == "harden" and lifecycle.get("flow") == 2:
+            request_direction(lifecycle, "release-feedback", "What edge cases, fallbacks, or unresolved gaps should we revisit before release?")
         if kind == "final-review":
             state["completion"] = summary
     lifecycle.setdefault("reviews", []).append(record)
@@ -282,13 +364,14 @@ def checkpoint(state, kind, payload):
 def codebase_context(payload):
     evidence = payload.get("evidence")
     if not isinstance(evidence, list) or not evidence:
-        raise WorkflowError("Codebase review requires evidence from at least one repository file")
+        raise WorkflowError("Codebase review requires evidence from a repository file or documentation supplied by the user")
     sources = []
     for entry in evidence:
         entry = object_value(entry, "codebase evidence")
+        source = "input_id" if "input_id" in entry else "path"
         sources.append({
-            "path": statement(entry.get("path"), "repository file path"),
-            "observation": statement(entry.get("observation"), "observation from file"),
+            source: statement(entry.get(source), "documentation source"),
+            "observation": statement(entry.get("observation"), "observation from source"),
         })
     return {
         "summary": statement(payload.get("summary"), "codebase summary"),
@@ -301,13 +384,31 @@ def codebase_context(payload):
     }
 
 
+def validate_learning_schedule(state):
+    lifecycle = state["lifecycle"]
+    frame = lifecycle["learning_frame"]
+    selected = lifecycle["participation"]["include_gaps"]
+    for key, gap in frame["knowledge_gaps"].items():
+        decision = gap["decision"]
+        if frame["key_decisions"][decision]["needed_by"] != "implementation":
+            continue
+        if gap_priority(gap) == 3 and key not in selected:
+            continue
+        scheduled = state["gaps"].get(key)
+        if not scheduled or scheduled["decision"] != decision:
+            raise WorkflowError(f"Schedule {key} against its Key Decision {decision} and affected implementation phases")
+
+
 def apply_result(state, action, payload, now):
     kind, target = action["kind"], action["target"]
     lifecycle = state.get("lifecycle")
     if kind == "codebase-review":
-        state["codebase"] = codebase_context(payload)
-    elif lifecycle and kind in ("intake", "frame-learning", "challenge", "mockup"):
-        early_stage(state, kind, payload)
+        if "question" in payload:
+            request_direction(lifecycle, kind, payload["question"])
+        else:
+            state["codebase"] = codebase_context(payload)
+    elif lifecycle and kind in ("intake", "frame-learning", "challenge", "mockup", "plan-research", "refined-mockup"):
+        early_stage(state, action, payload)
     elif lifecycle and kind in ("review", "harden", "final-review"):
         checkpoint(state, kind, payload)
     elif kind in ("intake", "plan"):
@@ -315,6 +416,15 @@ def apply_result(state, action, payload, now):
         if lifecycle:
             if not state["slices"]:
                 raise WorkflowError("Plan at least one phase with a runnable prototype")
+            if lifecycle.get("flow") == 2:
+                validate_learning_schedule(state)
+                if "requirements" in payload or "requirements" not in lifecycle:
+                    requirements = object_value(payload.get("requirements"), "delivery requirements")
+                    lifecycle["requirements"] = {
+                        key: text_list(requirements.get(key), key, empty=False)
+                        for key in ("functional", "nonfunctional")
+                    }
+                lifecycle["refined_mockup"] = None
             lifecycle["planned"] = True
             lifecycle.pop("replan", None)
     elif kind in ("ask", "prototype", "spike", "research"):
@@ -338,6 +448,9 @@ def apply_result(state, action, payload, now):
                 gap["attempts"].append({"reason": "Cycle timebox ended before resolution"})
     elif kind == "implement":
         deliver(lookup(state, "slices", target), payload)
+        if lifecycle and lifecycle.get("flow") == 2 and payload.get("status") == "verified":
+            request_direction(lifecycle, "prototype-feedback", "What worked in this runnable prototype, and what should change?")
+            lifecycle["discussion"][-1]["phase"] = target
     elif kind == "triage":
         triage(state, target, payload)
     else:
@@ -491,6 +604,7 @@ def apply_revision(state, feedback, payload):
     reason = statement(payload.get("reason"), "review reasoning")
     changes = {
         "hypothesis", "assumptions", "revisit", "reopen", "refresh_gaps", "phase_edits", "recheck_slices", "plan",
+        "include_gaps",
     }
     if outcome != "apply" and changes.intersection(payload):
         raise WorkflowError("Only an applied review can change project context")
@@ -511,6 +625,28 @@ def apply_revision(state, feedback, payload):
         raise WorkflowError("An applied review needs an explicit change to project context")
 
     lifecycle = state.get("lifecycle")
+    if "include_gaps" in payload:
+        if not lifecycle or not lifecycle.get("participation"):
+            raise WorkflowError("Select the research participation mode before adding optional research")
+        included = text_list(payload["include_gaps"], "user-selected gap IDs")
+        known = lifecycle["learning_frame"]["knowledge_gaps"].keys() | state["gaps"].keys()
+        if set(included) - known:
+            raise WorkflowError("Review must select known Knowledge Gap IDs")
+        lifecycle["participation"]["include_gaps"] = list(dict.fromkeys(
+            lifecycle["participation"]["include_gaps"] + included
+        ))
+        frame = lifecycle["learning_frame"]
+        for key in included:
+            if key in state["gaps"] or key not in frame["knowledge_gaps"]:
+                continue
+            gap = frame["knowledge_gaps"][key]
+            timing = frame["key_decisions"][gap["decision"]]["needed_by"]
+            if timing == "mockup":
+                lifecycle["challenge"] = None
+            elif timing == "plan":
+                lifecycle["plan_research"] = None
+            elif lifecycle["planned"]:
+                lifecycle.update(planned=False, replan=True, refined_mockup=None)
     if "hypothesis" in payload:
         state["hypotheses"].append({
             "text": statement(payload["hypothesis"], "revised understanding"),
@@ -528,13 +664,23 @@ def apply_revision(state, feedback, payload):
     if reconsider is None and lifecycle and "hypothesis" in payload:
         reconsider = "challenge"
     if reconsider is not None:
-        choice(reconsider, ("challenge", "mockup", "plan", "review", "harden", "final-review"), "revisited stage")
+        choice(reconsider, ("challenge", "mockup", "plan", "refined-mockup", "review", "harden", "final-review"), "revisited stage")
         if not lifecycle:
             raise WorkflowError("This project predates the staged workflow")
+        if reconsider == "refined-mockup":
+            if lifecycle.get("flow") != 2 or not lifecycle["planned"]:
+                raise WorkflowError("Refined mockup revisions require an existing delivery plan")
+            lifecycle["refined_mockup"] = None
         if reconsider in ("challenge", "mockup", "plan"):
             if lifecycle["planned"]:
                 lifecycle["replan"] = True
             lifecycle["planned"] = False
+            if lifecycle.get("flow") == 2:
+                lifecycle["refined_mockup"] = None
+                if reconsider in ("challenge", "mockup"):
+                    lifecycle["plan_research"] = None
+                if reconsider == "challenge":
+                    lifecycle["participation"] = None
             if reconsider in ("challenge", "mockup"):
                 lifecycle["mockup"] = None
             if reconsider == "challenge":
@@ -561,8 +707,13 @@ def apply_revision(state, feedback, payload):
     for key in decisions:
         selected.extend(lookup(state, "decisions", key)["before"])
         reopen(state, key, reason)
-    for key in text_list(payload.get("refresh_gaps", []), "knowledge gaps to revisit"):
+    refresh = text_list(payload.get("refresh_gaps", []), "knowledge gaps to revisit")
+    refresh.extend(key for key in payload.get("include_gaps", []) if key in state["gaps"] and key not in refresh)
+    for key in refresh:
         gap = lookup(state, "gaps", key)
+        included = ((lifecycle or {}).get("participation") or {}).get("include_gaps", [])
+        if "impact" in gap and gap_priority(gap) == 3 and key not in included:
+            raise WorkflowError("Low-impact, high-effort research needs explicit user selection")
         gap["status"] = "open"
         gap["attempts"].append({"reason": f"Reopened by review. {reason}", "input_id": feedback["input_id"]})
         if gap["decision"] not in decisions:
@@ -588,12 +739,51 @@ def apply_revision(state, feedback, payload):
     )
 
 
+def answer_stage(state, stage, payload):
+    lifecycle = state.get("lifecycle")
+    discussion = lifecycle["discussion"] if lifecycle else []
+    if not discussion or discussion[-1]["answer"] is not None or discussion[-1]["stage"] != stage:
+        raise WorkflowError("No discussion question is waiting for this stage")
+    discussion[-1]["answer"] = statement(payload.get("text"), "user answer")
+    if lifecycle.get("flow") == 2 and stage in ("challenge", "plan-research"):
+        record = lifecycle[stage.replace("-", "_")]
+        outcomes = record["outcomes"]
+        for key, decision in object_value(payload.get("decision_choices", {}), "user decisions").items():
+            if key not in outcomes:
+                raise WorkflowError("User decision must match a decision discussed in this round")
+            outcome = outcomes[key]
+            outcome["prior"] = {field: outcome[field] for field in ("choice", "rationale", "source")}
+            if isinstance(decision, dict):
+                outcome["choice"] = statement(decision.get("choice"), "user decision")
+                outcome["rationale"] = statement(decision.get("rationale"), "user decision rationale")
+            else:
+                outcome["choice"] = statement(decision, "user decision")
+                outcome["rationale"] = discussion[-1]["answer"]
+            outcome["source"] = "user"
+    if payload.get("redo_mockup") is True:
+        if stage not in ("mockup", "refined-mockup") or payload.get("authorized") is not True:
+            raise WorkflowError("Revising a mockup requires an explicit user-authorized change")
+        lifecycle[stage.replace("-", "_")] = None
+
+
 def user_input(state, payload, now):
     kind = choice(
-        payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent", "revision", "revision-answer"),
+        payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent", "revision", "revision-answer",
+                              "research-participation"),
         "input type",
     )
-    if kind == "revision":
+    if kind == "research-participation":
+        lifecycle = state.get("lifecycle")
+        if not lifecycle or lifecycle.get("flow") != 2 or not lifecycle.get("learning_frame") or lifecycle.get("participation"):
+            raise WorkflowError("No research participation choice is pending")
+        included = text_list(payload.get("include_gaps", []), "user-selected gap IDs")
+        if set(included) - lifecycle["learning_frame"]["knowledge_gaps"].keys():
+            raise WorkflowError("Select only Knowledge Gaps listed in the agenda")
+        lifecycle["participation"] = {
+            "mode": choice(payload.get("mode"), ("collaborate", "delegate"), "research participation"),
+            "include_gaps": included,
+        }
+    elif kind == "revision":
         key = identifier(payload.get("id"))
         if key in state["feedback"]:
             raise WorkflowError(f"Feedback {key} already exists")
@@ -607,6 +797,9 @@ def user_input(state, payload, now):
             "kind": "revision", "status": "open", "text": statement(payload.get("text"), "review request"),
             "slice": phase, "artifact": artifact, "authorized": payload.get("authorized") is True,
         }
+        if stage := payload.get("responds_to"):
+            choice(stage, ("prototype-feedback", "release-feedback", "refined-mockup"), "feedback stage")
+            answer_stage(state, stage, payload)
     elif kind == "revision-answer":
         revision = lookup(state, "feedback", payload.get("target"))
         if revision.get("kind") != "revision" or revision["status"] != "waiting":
@@ -618,16 +811,7 @@ def user_input(state, payload, now):
         if payload.get("authorized") is True:
             revision["authorized"] = True
     elif kind == "stage-answer":
-        lifecycle = state.get("lifecycle")
-        discussion = lifecycle["discussion"] if lifecycle else []
-        stage = payload.get("target")
-        if not discussion or discussion[-1]["answer"] is not None or discussion[-1]["stage"] != stage:
-            raise WorkflowError("No discussion question is waiting for this stage")
-        discussion[-1]["answer"] = statement(payload.get("text"), "user answer")
-        if payload.get("redo_mockup") is True:
-            if stage != "mockup" or payload.get("authorized") is not True:
-                raise WorkflowError("Revising a mockup requires an explicit user-authorized change")
-            lifecycle["mockup"] = None
+        answer_stage(state, payload.get("target"), payload)
     elif kind == "answer":
         gap = lookup(state, "gaps", payload.get("target"))
         if gap["status"] != "waiting":
@@ -675,6 +859,8 @@ def user_input(state, payload, now):
             lifecycle.update(context=True, challenge=None, mockup=None)
             if "learning_frame" in lifecycle:
                 lifecycle["learning_frame"] = None
+            if lifecycle.get("flow") == 2:
+                lifecycle.update(participation=None, plan_research=None, refined_mockup=None)
         invalidate_reviews(state)
         for key in text_list(payload.get("reopen", []), "reopened decisions"):
             reopen(state, key, payload["text"])

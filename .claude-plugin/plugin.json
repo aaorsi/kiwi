@@ -1,0 +1,12 @@
+{
+  "name": "kiwi",
+  "version": "0.6.0",
+  "description": "Run a Rapid Learning Cycles workflow from idea to verified delivery.",
+  "author": {
+    "name": "aaorsi",
+    "url": "https://github.com/aaorsi"
+  },
+  "homepage": "https://github.com/aaorsi/kiwi",
+  "repository": "https://github.com/aaorsi/kiwi",
+  "skills": "./.agents/skills"
+}

@@ -24,12 +24,14 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 
 | Action | Result object |
 |---|---|
-| codebase-review | `{"summary":"What runs today","related_flow":"Where the requested change meets the code","entry_points":["Relevant entry point"],"constraints":["Behavior or convention to preserve"],"verification":["Test command and whether it was run"],"unknowns":[],"evidence":[{"path":"src/app.py","observation":"Main application entry point"}]}` Evidence paths must point to files in the target repository. |
+| codebase-review | `{"summary":"What runs today","related_flow":"Where the requested change meets the code","entry_points":["Relevant entry point"],"constraints":["Behavior to preserve"],"verification":["Test command and whether it was run"],"unknowns":[],"evidence":[{"path":"src/app.py","observation":"Application entry point"}]}`. Evidence can use `input_id` for documentation supplied by the user. If material is missing, send `{"question":"Where is the relevant repository or documentation?"}` and collect a `stage-answer` for `codebase-review`. |
 | intake | Send several neutral questions as `{"questions":["Who uses this?","What would they do with it?"]}`. A follow-up can use `question`. After replies to several distinct questions, return `{"hypothesis":"Revisable interpretation of the user's intent"}` with optional `assumptions`. |
-| frame-learning | `{"key_decisions":{"view":{"question":"Which viewpoint helps?","needed_by":"mockup","why":"It shapes the central journey."}},"knowledge_gaps":{"precedent":{"question":"What approaches are established?","decision":"view","method":"research"}}}`. Each decision has a gap. Timing is `mockup`, `plan`, or `implementation`; learning method is `research`, `user`, `mockup`, or `experiment`. |
-| challenge | `{"direction":"proceed","comparison":"How the proposed direction compares with precedent","recommendation":"What to do and why","evidence":["Source link or concrete search result"],"gap_findings":{"precedent":"What the comparison established"}}`. Record findings for research gaps due before the mockup. Use `"direction":"ask"` with `question` when a material concept choice belongs to the user. |
-| mockup | `{"artifact":"Nonfunctional mockup path or URL","journey":"Representative end-to-end journey illustrated"}`, plus `question` when the mockup depends on a user decision. |
-| plan | A plan object, described below. Every new planned phase needs a runnable `prototype` description. |
+| frame-learning | `{"key_decisions":{"view":{"question":"Which viewpoint helps?","needed_by":"mockup","why":"Shapes the journey."}},"knowledge_gaps":{"precedent":{"question":"Which layouts work?","decision":"view","method":"research","impact":"high","effort":"low"}}}`. Each decision has a research gap. Timing is `mockup`, `plan`, or `implementation`. Method is `research` or `experiment`. |
+| challenge | Supply `direction`, `comparison`, `recommendation`, and `evidence`, alongside the research result described below. Add `question` when the user owns the choice or is collaborating. |
+| mockup | `{"artifact":"Initial nonfunctional mockup","journey":"Representative end-to-end journey shown"}`, plus `question` if user input is needed. |
+| plan-research | Supply the research result below for the routed, ranked gap IDs. Give the user the evidence and decision rationale before moving to planning. |
+| plan | Use the plan object below. Include `requirements` with `functional` and `nonfunctional` lists. Schedule eligible implementation gaps under the same IDs and tie their decisions to delivery phases. Show the plan in chat and link its handoff before running the refined mockup. |
+| refined-mockup | `{"artifact":"Separate refined mockup path","journey":"End-to-end experience","changes":["What changed"],"functional":["Behavior demonstrated"],"nonfunctional":["Quality expectation reflected"],"design_basis":"Which decisions and remaining gaps shape the design"}` |
 | open-cycle | `{"minutes":30}`. The engine supplies the gaps. |
 | close-cycle | `{"summary":"What we learned, what remains open, and what changes next"}` |
 | ask | `{"question":"The exact question shown to the user"}`, or `{"defer":"Reason"}` |
@@ -40,6 +42,31 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 | review / final-review | `{"status":"pass","summary":"What was verified and what remains open","evidence":["Actual check and result"]}`. Use `"status":"rework"` and specify `reopen_slices` when delivery needs work. |
 | harden | The same review fields plus `cases`, a list of the edge-case or fallback outcomes. Use an empty list when no extra hardening was warranted and explain why in the summary and evidence. |
 | triage | `{"status":"correction","reason":"Why","slice":"slice-id"}`. For a mockup correction before planning, record feedback against the current mockup artifact and omit the slice. Other statuses are `planned` and `scope-change`. An approved addition may include `plan`. Include `reopen` with decision IDs only when their basis changed. |
+
+## Research and participation
+
+After `frame-learning`, show the full `learning-agenda.md` impact/effort matrix. Collect the user's preference and optional low-impact, high-effort selections:
+
+```json
+{"type":"research-participation","mode":"delegate","include_gaps":[],"message":"Please handle the research and decisions."}
+```
+
+Use `collaborate` when the person wants to contribute. Only include a low-impact, high-effort ID when the user explicitly selects it. The engine passes scheduled gaps in priority order within each deadline. Investigate the IDs in order. Record the result of each investigation and the choices it informs:
+
+```json
+{
+  "findings": {
+    "precedent": {"status":"resolved","finding":"Side-by-side comparisons kept the reference visible.","evidence":["Source or experiment"]}
+  },
+  "key_decision_outcomes": {
+    "view": {"choice":"Use two views","rationale":"Both graphs stay visible.","gaps":["precedent"]}
+  }
+}
+```
+
+Use `inconclusive` when evidence does not settle the question. An eligible mixed-priority item can be `deferred` with a reason in `finding`. An unresolved supporting gap marks its decision provisional. A collaborator can provide feedback or choose a different option in `stage-answer`. Use `decision_choices` with a decision ID mapped to the user's choice or a `{"choice":"...","rationale":"..."}` object. Kiwi retains the prior choice and the verbatim reply.
+
+Earlier workflow records keep their original `gap_findings` and intake contract. In the new flow, user clarification lives in intake or a user-owned decision, and delivery Knowledge Gaps use `research` or `spike`.
 
 ## Plan object
 
@@ -64,10 +91,11 @@ IDs use lowercase letters, digits, and hyphens and start with a letter. Records 
     "model": {"question":"Which model fits the available data?", "owner":"agent", "before":["backtest"], "deadline":"Before building the backtest pipeline"}
   },
   "gaps": {
-    "baseline": {"question":"How does a baseline perform on the available series?", "decision":"model", "method":"research"}
+    "baseline": {"question":"How does a baseline perform on the available series?", "decision":"model", "method":"research", "impact":"high", "effort":"low"}
   },
   "cycle": {"gaps":["baseline"], "minutes":30},
-  "assumptions": ["Sample data will stand in for production data initially."]
+  "assumptions": ["Sample data will stand in for production data initially."],
+  "requirements": {"functional":["Show forecast error"],"nonfunctional":["Load the sample forecast within two seconds"]}
 }
 ```
 
@@ -90,11 +118,11 @@ Send the full user message in `message` exactly as it arrived, including whitesp
 {"type":"feedback","id":"first-demo","artifact":"demo URL or commit","slice":"forecast","text":"Show uncertainty too.","authorized":true}
 ```
 
-Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. Use `redo_mockup` only when the user requests or authorizes a revision to a mockup already shown. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
+Use `{"type":"note","message":"Pause after this check."}` for process instructions. Each line above is a separate submission. After a runnable phase, answer `prototype-feedback`; after the edge-case and fallback report, answer `release-feedback`. For an explicit change, use a `revision` input with `responds_to` set to the planned feedback stage, then route the changes through Kiwi Review. Use `redo_mockup` only when the user requests or authorizes a revision to a mockup already shown. Set `authorized` only when the user approved the new work. For an answer that declines to decide yet, add `"defer":true` and record the user's wording.
 
 ## Review and revise
 
-Invoke `$kiwi:kiwi-review` from any active or completed workflow. An inspection can be logged as a `note` without altering the pending action. For a requested edit, send a `revision` input:
+Use Kiwi Review from any active or completed workflow. In a harness with one installed Kiwi skill, ask Kiwi to review progress or revise the specified artifact. An inspection can be logged as a `note` without altering the pending action. For a requested edit, send a `revision` input:
 
 ```json
 {"type":"revision","id":"show-edge-evidence","message":"Show the measurements behind each arrow. Please update the plan.","text":"Make the source measurements inspectable.","slice":"graph","authorized":true}
@@ -108,7 +136,7 @@ The `slice` and `artifact` are optional. The original request is retained verbat
 | Record or defer | `{"status":"noted","reason":"What was observed"}` or `{"status":"deferred","reason":"When to reconsider"}`. Delivery can continue. |
 | Ask | `{"status":"needs-input","reason":"Why the choice matters","question":"What should an arrow show on click?","hold":["graph"]}`. Other ready phases can proceed. Omitting `hold` pauses delivery until the answer arrives. |
 
-An applied review can update the full `hypothesis` or `assumptions`, set `revisit` to `challenge`, `mockup`, `plan`, `review`, `harden`, or `final-review`, and include `reopen` (decision IDs), `refresh_gaps` (knowledge-gaps IDs), `recheck_slices` (phase IDs), or `plan` (new records). `phase_edits` can change an existing phase's `outcome`, `checks`, `prototype`, or `depends_on`. Affected phases and phases depending on them return to planned status. A reopened plan may submit edits or a `summary` establishing why the current phases still apply.
+An applied review can update the full `hypothesis` or `assumptions`, set `revisit` to `challenge`, `mockup`, `plan`, `refined-mockup`, `review`, `harden`, or `final-review`, and include `reopen` (decision IDs), `refresh_gaps` (knowledge-gaps IDs), `recheck_slices` (phase IDs), or `plan` (new records). When the user explicitly selects deferred research, use `include_gaps` along with the appropriate research or planning revision. `phase_edits` can change an existing phase's `outcome`, `checks`, `prototype`, or `depends_on`. Affected phases and phases depending on them return to planned status. A reopened plan may submit edits or a `summary` establishing why the current phases still apply.
 
 Answer a pending review with its ID and the verbatim message:
 

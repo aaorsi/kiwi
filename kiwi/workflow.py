@@ -20,6 +20,7 @@ def new_project(intent, mode="new"):
         "cycles": [],
         "completion": None,
         "lifecycle": {
+            "flow": 2,
             "context": False,
             "learning_frame": None,
             "challenge": None,
@@ -80,6 +81,8 @@ ACTION_SKILLS = {
     "frame-learning": "kiwi-clarify",
     "ask": "kiwi-clarify",
     "challenge": "kiwi-research",
+    "plan-research": "kiwi-research",
+    "refined-mockup": "kiwi-mockup",
     "mockup": "kiwi-mockup",
     "research": "kiwi-research",
     "prototype": "kiwi-implement",
@@ -122,6 +125,24 @@ def outstanding(state, decision_id):
     ]
 
 
+def gap_priority(gap):
+    return {("high", "low"): 0, ("high", "high"): 1,
+            ("low", "low"): 2, ("low", "high"): 3}.get(
+        (gap.get("impact"), gap.get("effort")), 1,
+    )
+
+
+def agenda_gaps(lifecycle, timing):
+    frame = lifecycle["learning_frame"]
+    selected = set(lifecycle["participation"]["include_gaps"])
+    return sorted(
+        (key for key, gap in frame["knowledge_gaps"].items()
+         if frame["key_decisions"][gap["decision"]]["needed_by"] == timing
+         and (gap_priority(gap) != 3 or key in selected)),
+        key=lambda key: gap_priority(frame["knowledge_gaps"][key]),
+    )
+
+
 def before_delivery(lifecycle):
     if lifecycle["discussion"] and lifecycle["discussion"][-1]["answer"] is None:
         pending = lifecycle["discussion"][-1]
@@ -129,17 +150,30 @@ def before_delivery(lifecycle):
             "wait", "A product direction or preference needs your input.",
             blocked_by=[pending["stage"]], question=pending["question"],
             **({"questions": pending["questions"]} if "questions" in pending else {}),
+            **({"phase": pending["phase"]} if "phase" in pending else {}),
         )
     if not lifecycle["context"]:
         return action("intake", "Capture the user's context before proposing solutions.")
     if "learning_frame" in lifecycle and lifecycle["learning_frame"] is None:
         return action("frame-learning", "Identify Key Decisions and Knowledge Gaps before challenging the idea.")
+    revised = lifecycle.get("flow") == 2
+    if revised and not lifecycle.get("participation"):
+        return action("wait", "Choose your level of involvement in the research.",
+                      blocked_by=["learning-agenda"],
+                      question="Would you like to contribute to research and decisions, or delegate them to Kiwi?")
     if lifecycle["challenge"] is None:
-        return action("challenge", "Research precedent and challenge the proposed direction.")
+        details = {"gaps": agenda_gaps(lifecycle, "mockup")} if revised else {}
+        return action("challenge", "Research precedent and challenge the proposed direction.", **details)
     if lifecycle["mockup"] is None:
         return action("mockup", "Show the intended experience through a nonfunctional vertical slice.")
+    if revised and lifecycle.get("plan_research") is None:
+        gaps = agenda_gaps(lifecycle, "plan")
+        if gaps:
+            return action("plan-research", "Investigate the ranked gaps that inform delivery planning.", gaps=gaps)
     if not lifecycle["planned"]:
         return action("plan", "Turn the mockup into phases, each with a runnable demonstration.")
+    if revised and lifecycle.get("refined_mockup") is None:
+        return action("refined-mockup", "Present the second mockup with the plan and research decisions applied.")
     return None
 
 
@@ -188,6 +222,9 @@ def next_action(state, now):
     if state["completion"]:
         return review_wait or action("complete", state["completion"])
     if state.get("mode") == "existing" and state.get("codebase") is None:
+        discussion = state["lifecycle"]["discussion"]
+        if discussion and discussion[-1]["stage"] == "codebase-review" and discussion[-1]["answer"] is None:
+            return before_delivery(state["lifecycle"])
         return action("codebase-review", "Understand the current codebase before clarifying the extension.")
     lifecycle = state.get("lifecycle")
     if lifecycle:
@@ -227,6 +264,7 @@ def next_action(state, now):
         state["gaps"], key=lambda key: (
             state["gaps"][key]["decision"] not in due,
             state["gaps"][key]["method"] == "ask",
+            gap_priority(state["gaps"][key]),
         ),
     )
     for key in gap_order:

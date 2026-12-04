@@ -160,8 +160,8 @@ class Project:
             raise WorkflowError("Action was superseded. Run kiwi next to resume.")
         action = json.loads(row[0])
         apply_result(state, action, payload, now)
-        if action["kind"] == "codebase-review":
-            self.validate_evidence_paths(state["codebase"]["evidence"])
+        if action["kind"] == "codebase-review" and state.get("codebase"):
+            self.validate_codebase_evidence(state)
         add_update(state, action, payload, next_action(state, now), now, action_id)
         self.save(database, state)
         database.execute(
@@ -170,9 +170,14 @@ class Project:
         )
         return self.receipt(state, action_id)
 
-    def validate_evidence_paths(self, evidence):
+    def validate_codebase_evidence(self, state):
         root = self.database.parent.parent.resolve()
-        for item in evidence:
+        inputs = {entry["id"] for entry in documentation(state)["inputs"]}
+        for item in state["codebase"]["evidence"]:
+            if "input_id" in item:
+                if item["input_id"] not in inputs:
+                    raise WorkflowError(f"Unknown supplied documentation input: {item['input_id']}")
+                continue
             path = Path(item["path"])
             target = (root / path).resolve()
             if path.is_absolute() or not target.is_relative_to(root) or not target.is_file():
@@ -197,7 +202,8 @@ class Project:
             entry["receipt"] = fingerprint
         if payload.get("type") == "stage-answer":
             kind = payload["target"]
-            if kind in ("challenge", "mockup") and state["lifecycle"].get(kind):
+            field = kind.replace("-", "_") if kind == "refined-mockup" else kind
+            if kind in ("challenge", "mockup", "refined-mockup") and state["lifecycle"].get(field):
                 action = {"kind": kind, "target": None}
                 add_update(state, action, {}, next_action(state, now), now, entry["id"])
         self.save(database, state)

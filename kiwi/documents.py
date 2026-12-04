@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from .workflow import WorkflowError, statement
+from .workflow import WorkflowError, gap_priority, statement
 
 DIRECTORY = ".kiwi/context"
 STAGES = {
@@ -13,6 +13,7 @@ STAGES = {
     "design": ("01-intent-and-design.md", "Ideation, design, and challenge"),
     "mockup": ("02-mockup.md", "Mockup"),
     "plan": ("03-delivery-plan.md", "Plan"),
+    "refined-mockup": ("04-refined-mockup.md", "Refined mockup"),
     "implement": ("implementation", "Implementation"),
     "review": ("05-main-flow-review.md", "Main-flow review"),
     "harden": ("06-hardening.md", "Edge cases and fallbacks"),
@@ -21,6 +22,10 @@ STAGES = {
 ACTION_STAGES = {
     "codebase-review": "codebase",
     "frame-learning": "design",
+    "plan-research": "plan",
+    "refined-mockup": "refined-mockup",
+    "prototype-feedback": "implement",
+    "release-feedback": "harden",
     "codebase": ("00-codebase-context.md", "Existing codebase"),
     "intake": "design", "challenge": "design", "mockup": "mockup", "plan": "plan",
     "implement": "implement", "review": "review", "harden": "harden", "final-review": "final-review",
@@ -41,7 +46,9 @@ def capture_input(state, payload, upcoming, now):
     kind = payload.get("type")
     message = statement(payload.get("message", payload.get("text")), "verbatim user message")
     stage = ACTION_STAGES.get(upcoming["kind"], "learning")
-    if kind == "stage-answer":
+    if kind == "research-participation":
+        stage = "design"
+    elif kind == "stage-answer":
         stage = ACTION_STAGES[payload["target"]]
     elif kind == "revision":
         feedback = state["feedback"][payload["id"]]
@@ -65,12 +72,20 @@ def capture_input(state, payload, upcoming, now):
     if key := payload.get("message_id"):
         entry["message_id"] = statement(key, "message ID")
     entries.append(entry)
-    if kind in ("feedback", "revision"):
+    if kind == "research-participation":
+        state["lifecycle"]["participation"]["input_id"] = entry["id"]
+    elif kind in ("feedback", "revision"):
         feedback["input_id"] = entry["id"]
+        if payload.get("responds_to"):
+            state["lifecycle"]["discussion"][-1]["input_id"] = entry["id"]
     elif kind == "revision-answer":
         state["feedback"][payload["target"]]["answers"][-1]["input_id"] = entry["id"]
     elif kind == "stage-answer":
         state["lifecycle"]["discussion"][-1]["input_id"] = entry["id"]
+        if payload["target"] in ("challenge", "plan-research"):
+            research = state["lifecycle"][payload["target"].replace("-", "_")]
+            for key in payload.get("decision_choices", {}):
+                research["outcomes"][key]["input_id"] = entry["id"]
     elif kind == "revise-intent":
         state["hypotheses"][-1]["input_id"] = entry["id"]
     elif kind == "answer":
@@ -84,6 +99,12 @@ def capture_input(state, payload, upcoming, now):
 
 def handoff_for(action):
     stage = ACTION_STAGES.get(action["kind"])
+    if action["kind"] == "wait":
+        blocked = action.get("blocked_by", [])
+        if "learning-agenda" in blocked or "release-feedback" in blocked:
+            return "learning-agenda.md"
+        if "prototype-feedback" in blocked and action.get("phase"):
+            return f"implementation/{action['phase']}.md"
     if action["kind"] == "triage":
         return "revisions.md"
     if stage == "implement":
@@ -96,12 +117,28 @@ def brief(value, limit=235):
     return line if len(line) <= limit else line[:limit - 1].rstrip() + "…"
 
 
+def research_status(state):
+    lifecycle = state.get("lifecycle") or {}
+    frame = lifecycle.get("learning_frame") or {}
+    participation = lifecycle.get("participation") or {}
+    status = {}
+    for key, gap in frame.get("knowledge_gaps", {}).items():
+        status[key] = "deferred pending explicit selection" if (
+            gap_priority(gap) == 3 and key not in participation.get("include_gaps", [])
+        ) else "open"
+    for round_ in (lifecycle.get("challenge"), lifecycle.get("plan_research")):
+        for key, item in (round_ or {}).get("findings", {}).items():
+            status[key] = item["status"]
+    status.update((key, item["status"]) for key, item in state["gaps"].items())
+    return status
+
+
 def add_update(state, action, payload, upcoming, now, trigger):
     """Capture a historical one-pager when the stage actually completes."""
     kind = action["kind"]
     stage = ACTION_STAGES.get(kind)
     lifecycle = state.get("lifecycle")
-    if not stage or kind == "frame-learning":
+    if not stage or kind in ("frame-learning", "plan-research"):
         return None
 
     design = lifecycle or {}
@@ -123,6 +160,7 @@ def add_update(state, action, payload, upcoming, now, trigger):
         "intake": lambda: state["hypotheses"][-1]["text"],
         "challenge": lambda: design["challenge"]["comparison"],
         "mockup": lambda: design["mockup"]["journey"],
+        "refined-mockup": lambda: design["refined_mockup"]["journey"],
         "plan": lambda: payload.get("finish") or payload.get("summary") or (
             f"Planned {len(payload['slices'])} delivery phase(s)." if payload.get("slices")
             else f"Updated {len(payload['phase_edits'])} delivery phase(s)."
@@ -142,6 +180,10 @@ def add_update(state, action, payload, upcoming, now, trigger):
     ]
     if directions:
         decisions.append(f"User's design direction: {brief(directions[-1], 175)}")
+    for round_ in (design.get("challenge"), design.get("plan_research")):
+        for outcome in (round_ or {}).get("outcomes", {}).values():
+            prefix = "Provisional: " if outcome.get("provisional") else ""
+            decisions.append(f"{prefix}{brief(outcome['choice'], 100)} — {brief(outcome['rationale'], 140)}")
     for decision in state["decisions"].values():
         if decision["outcomes"]:
             outcome = decision["outcomes"][-1]
@@ -167,10 +209,15 @@ def add_update(state, action, payload, upcoming, now, trigger):
     if kind == "plan" and payload.get("slices"):
         entry["phase_outcomes"] = [brief(phase["outcome"], 130)
                                    for phase in list(payload["slices"].values())[:3]]
-    if kind == "mockup":
-        entry["artifact"] = design["mockup"]["artifact"]
+    if kind in ("mockup", "refined-mockup"):
+        entry["artifact"] = design[kind.replace("-", "_")]["artifact"]
     elif kind == "implement":
         entry["artifact"] = state["slices"][target]["deliveries"][-1]["artifact"]
+    if kind in ("harden", "final-review") and design.get("flow") == 2:
+        entry["remaining_gaps"] = {
+            key: status for key, status in research_status(state).items()
+            if status not in ("resolved", "learned")
+        }
     updates.append(entry)
     return entry
 
@@ -230,6 +277,12 @@ def one_pager(update, *, handoff_prefix=None):
     lines.extend(f"- {item}" for item in update["decisions"])
     if not update["decisions"]:
         lines.append("No major decision recorded at this checkpoint.")
+    if "remaining_gaps" in update:
+        lines.append("## Remaining knowledge gaps")
+        remaining = update["remaining_gaps"]
+        lines.extend(f"- **{key}** · {status}" for key, status in remaining.items())
+        if not remaining:
+            lines.append("All recorded research gaps are resolved.")
     lines.extend(["## What happens next", update["next"]])
     if update["attention"]:
         lines.extend(["## Needs your input", update["attention"]])
@@ -252,7 +305,9 @@ def handoff(state, stage, target, records, checkpoints):
         "mockup": lambda: {
             "current": lifecycle.get("mockup"), "versions": lifecycle.get("mockups", []),
         },
+        "refined-mockup": lambda: {"current": lifecycle.get("refined_mockup")},
         "plan": lambda: {
+            "research": lifecycle.get("plan_research"), "requirements": lifecycle.get("requirements"),
             "phases": {key: {name: value for name, value in phase.items()
                              if name not in ("status", "deliveries")}
                        for key, phase in state["slices"].items()},
@@ -276,6 +331,8 @@ def handoff(state, stage, target, records, checkpoints):
         f"[Verbatim input log]({prefix}inputs.md) · [Decisions and knowledge gaps]({prefix}learning.md)"
         f" · [Review and revision log]({prefix}revisions.md)",
     ]
+    if lifecycle.get("flow") == 2 and lifecycle.get("learning_frame"):
+        lines.append(f"[Impact and effort research agenda]({prefix}learning-agenda.md)")
     if state.get("codebase") and stage != "codebase":
         lines.append(f"[Existing codebase context]({prefix}{STAGES['codebase'][0]})")
     inputs = [
@@ -309,6 +366,35 @@ def revision_log(state):
     return "\n\n".join(lines) + "\n"
 
 
+def agenda_page(state):
+    lifecycle = state["lifecycle"]
+    frame = lifecycle["learning_frame"]
+    participation = lifecycle.get("participation") or {}
+    status = research_status(state)
+    lines = ["# Research agenda", f"Research participation: {participation.get('mode', 'awaiting user choice')}"]
+    for impact, effort in (("high", "low"), ("high", "high"), ("low", "low"), ("low", "high")):
+        lines.append(f"## {impact.capitalize()} impact · {effort} effort")
+        for key, gap in frame["knowledge_gaps"].items():
+            if (gap["impact"], gap["effort"]) != (impact, effort):
+                continue
+            decision = frame["key_decisions"][gap["decision"]]
+            lines.append(f"- **{key}** · {status[key]} · {gap['question']} "
+                         f"Decision {gap['decision']} ({decision['question']}) due by {decision['needed_by']}; "
+                         f"method: {gap['method']}.")
+    extra = state["gaps"].keys() - frame["knowledge_gaps"].keys()
+    if extra:
+        lines.append("## Additional delivery research")
+        for key in sorted(extra):
+            item = state["gaps"][key]
+            lines.append(f"- **{key}** · {item['status']} · {item['impact']} impact / {item['effort']} effort · "
+                         f"{item['question']} (decision {item['decision']}).")
+    for name in ("challenge", "plan_research"):
+        for key, item in (lifecycle.get(name) or {}).get("outcomes", {}).items():
+            label = "provisional, " if item.get("provisional") else ""
+            lines.append(f"- Decision **{key}** ({label}{item['source']}): {item['choice']} — {item['rationale']}")
+    return "\n\n".join(lines) + "\n"
+
+
 def render(state, upcoming, receipts):
     saved = documentation(state)
     stage_records = {}
@@ -330,6 +416,9 @@ def render(state, upcoming, receipts):
             "actions": learning_records,
         }) + "\n",
     }
+    lifecycle = state.get("lifecycle") or {}
+    if lifecycle.get("flow") == 2 and lifecycle.get("learning_frame"):
+        paths["learning-agenda.md"] = agenda_page(state)
     stage = ACTION_STAGES.get(upcoming["kind"])
     if stage:
         target = upcoming["target"] if stage == "implement" else None
@@ -405,7 +494,7 @@ def resume(state, upcoming, files, saved):
         paths.append(STAGES["plan"][0])
     if state.get("codebase"):
         paths.append(STAGES["codebase"][0])
-    paths.extend(["learning.md", "revisions.md", "inputs.md"])
+    paths.extend(["learning-agenda.md", "learning.md", "revisions.md", "inputs.md"])
     links = [f"- [{path}]({path})" for path in dict.fromkeys(paths) if path in files]
     lines.extend(["## Read for this action", *links])
     return "\n\n".join(lines) + "\n"

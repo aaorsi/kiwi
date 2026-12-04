@@ -1,0 +1,14 @@
+{
+  "name": "kiwi-tools",
+  "description": "Rapid Learning Cycles tools for coding agents.",
+  "owner": {
+    "name": "aaorsi"
+  },
+  "plugins": [
+    {
+      "name": "kiwi",
+      "source": "./",
+      "description": "Run a Rapid Learning Cycles workflow from idea to verified delivery."
+    }
+  ]
+}

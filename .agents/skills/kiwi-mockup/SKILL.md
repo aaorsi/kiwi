@@ -1,12 +1,13 @@
 ---
 name: kiwi-mockup
-description: Create Kiwi's early nonfunctional vertical slice to show the intended experience before delivery planning starts.
+description: Create Kiwi's initial nonfunctional vertical slice and its separate post-plan mockup grounded in research, decisions, and requirements.
 ---
 
 # Show the intended experience
 
-Create or revise the artifact only for a routed `mockup` action. The first mockup follows context capture, a learning agenda, and the design challenge. Use the captured intent, the challenge findings, and any direction the user selected. Keep later feedback tied to this artifact until an authorized revision reopens it. Make a nonfunctional walkthrough of one representative journey from entry to outcome. For a UI feature, show the meaningful states with sample content. For a CLI, API, or backend feature, show an annotated example of the input, operation, and resulting output. Static interactions or links between views may help the walkthrough.
+Use the routed action to select the artifact.
 
-Use representative sample content and make the uncertain parts of the journey visible. When you present the mockup, say what someone can judge from it and which assumptions still need evidence. Ask for concrete feedback, such as what action they would take or where they got stuck.
+- **mockup** — After clarification and the initial challenge, show one representative journey from entry to outcome. Use a nonfunctional UI walkthrough or an annotated example of input and output. The plan can build on this artifact and feedback.
+- **refined-mockup** — After the delivery plan has been shown to the user, save and present a separate mockup. Trace visible changes to research findings and Key Decisions. Explain how functional requirements and non-functional requirements show up in the user journey. Identify unresolved gaps and describe any assumptions the mockup still illustrates.
 
-Put the artifact in the user's hands before making the delivery plan. Explain which journey it illustrates and invite feedback. If the direction depends on the user's reaction, ask one concrete question and record it with the mockup. Otherwise, offer the review and continue. Record what the artifact shows and any assumptions it makes. A phase's runnable prototype will be specified in planning and demonstrated during implementation.
+Present each artifact and explain what someone can evaluate. Ask a specific question when direction depends on feedback, and record it with the result. Revisit a shown mockup when a user-authorized revision reopens it. Runnable phase prototypes are presented during implementation.
