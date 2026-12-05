@@ -4,7 +4,7 @@
 
 **Keep Intent, Work Iteratively**
 
-Kiwi helps you build a software project with an AI coding assistant. Describe an idea or a change you want to make. Kiwi asks questions to understand your goal, researches the choices that matter, and shows you an early mockup while changes are still easy. Then it builds working pieces you can try and gives you a short update after each completed phase.
+Kiwi helps you build a software project with an AI coding assistant. Describe an idea or a change you want to make. Kiwi asks questions to understand your goal, researches the choices that matter, and challenges the concept with evidence. You can ask to see a mockup while changes are still easy. Then it builds working pieces you can try and gives you a short update after each completed phase.
 
 Kiwi is designed for solo projects where one person works with an AI assistant. You set the direction and can change it at any point. Kiwi can carry out research and implementation between conversations, then pick up where it left off using the notes it saved with your project.
 
@@ -18,14 +18,32 @@ For established delivery teams embedding AI in their work, we recommend evaluati
 
 Start with a new idea such as “Build an app that pairs artworks,” or an extension such as “Add CSV export to this app.” For an extension, Kiwi first reads the existing code and documentation to understand how the project works today.
 
-<img src="docs/images/kiwi-workflow.png" alt="Kiwi’s eight steps, from clarifying the goal and researching choices to testing the final result. Each step is described below." width="560">
+```mermaid
+flowchart TD
+    A["You + Kiwi · Gather context"]
+    B["Kiwi · Rank Knowledge Gaps and link them to Key Decisions"]
+    C["You · Choose whether to help research or delegate"]
+    D["Kiwi · Challenge the concept with evidence"]
+    E["You · Choose an initial mockup or skip"]
+    F["Kiwi · Research remaining priorities and plan"]
+    G["You · Choose a refined mockup or skip"]
+    H["Kiwi · Build, test, and show runnable prototypes"]
+    I["You + Kiwi · Review feedback and verify the result"]
+    A --> B --> C --> D --> E --> F --> G --> H --> I
+    classDef human fill:#fff1cf,stroke:#855b16,color:#352500
+    classDef ai fill:#e1efdb,stroke:#3b7248,color:#193726
+    classDef shared fill:#e6ecf6,stroke:#435c85,color:#172b4d
+    class A,I shared
+    class B,D,F,H ai
+    class C,E,G human
+```
 
 1. **Clarify.** Kiwi asks neutral questions about your goal and how you’ll know the result works.
 2. **Frame the learning.** Kiwi lists what needs research (Knowledge Gaps), ranks it by impact and effort, and links it to decisions the project depends on (Key Decisions). You can help investigate or delegate the research and decisions.
-3. **Challenge the idea.** Kiwi checks what has worked before and explains when the evidence supports a different direction.
-4. **Show the initial mockup.** You see a nonfunctional preview of the experience before implementation begins.
+3. **Challenge the concept.** Kiwi checks what has worked before, explains what the evidence supports, and asks for your judgment if the result changes the direction.
+4. **Choose an initial mockup.** Kiwi asks whether you want a nonfunctional preview before planning. Either answer keeps the workflow moving.
 5. **Research and plan.** Kiwi investigates the priority gaps, explains viable options, and records decisions and requirements in the plan.
-6. **Show the refined mockup.** A second preview shows how the research and plan shaped the design.
+6. **Choose a refined mockup.** After planning, Kiwi asks separately if you want to see how the research and plan shaped the design. You can request this even if you skipped the initial mockup.
 7. **Build and show.** Kiwi demos a runnable prototype for each phase and invites feedback.
 8. **Harden and verify.** Kiwi reviews the main experience, tests unusual cases and what happens when something fails, and asks for your input on any open questions before the final review.
 
@@ -48,8 +66,8 @@ From a Kiwi source checkout, build and unpack the marketplace archive:
 
 ```sh
 python3 scripts/build_codex_plugin.py
-unzip dist/kiwi-codex-0.6.0.zip -d dist
-codex plugin marketplace add ./dist/kiwi-codex-0.6.0
+unzip dist/kiwi-codex-0.6.1.zip -d dist
+codex plugin marketplace add ./dist/kiwi-codex-0.6.1
 codex plugin add kiwi@kiwi-tools
 ```
 
@@ -70,13 +88,13 @@ To install from the local source before publishing it, run `claude plugin market
 
 ### Claude Desktop
 
-Build the uploadable plugin with `python3 scripts/build_skill_packages.py claude` from the Kiwi checkout. Upload `dist/kiwi-claude-0.6.0.zip` from **Customize → Plugins**. You can also use the user-scoped Claude Code installation from the **Code** tab. Start a **Local** session for the project directory, then choose Kiwi or type `/kiwi:kiwi`. Select the existing working directory if you want to resume its Kiwi state. A separate worktree has its own files. [Claude Code on desktop](https://code.claude.com/docs/en/desktop) · [Claude plugin upload](https://support.claude.com/en/articles/13837440-use-plugins-in-claude)
+Build the uploadable plugin with `python3 scripts/build_skill_packages.py claude` from the Kiwi checkout. Upload `dist/kiwi-claude-0.6.1.zip` from **Customize → Plugins**. You can also use the user-scoped Claude Code installation from the **Code** tab. Start a **Local** session for the project directory, then choose Kiwi or type `/kiwi:kiwi`. Select the existing working directory if you want to resume its Kiwi state. A separate worktree has its own files. [Claude Code on desktop](https://code.claude.com/docs/en/desktop) · [Claude plugin upload](https://support.claude.com/en/articles/13837440-use-plugins-in-claude)
 
 For **Cowork**, connect the target folder and use the same plugin. The session must be able to run the bundled Python launcher against the connected path. A chat that only receives uploaded files has no access to your local workflow state. [Cowork local file access](https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile)
 
 ### Other Agent Skills harnesses
 
-From the Kiwi checkout, run `python3 scripts/build_skill_packages.py skill`. Unpack `dist/kiwi-skill-0.6.0.zip` and place the entire `kiwi/` folder in the harness's skills directory, or upload the ZIP if the harness accepts Agent Skills archives. The folder contains one discoverable [Agent Skill](https://agentskills.io/specification), with the specialist instructions and engine included.
+From the Kiwi checkout, run `python3 scripts/build_skill_packages.py skill`. Unpack `dist/kiwi-skill-0.6.1.zip` and place the entire `kiwi/` folder in the harness's skills directory, or upload the ZIP if the harness accepts Agent Skills archives. The folder contains one discoverable [Agent Skill](https://agentskills.io/specification), with the specialist instructions and engine included.
 
 Select the **kiwi** skill using your harness's skill picker or invocation syntax. Ask Kiwi to start or resume in the target directory, or say “Review Kiwi progress” to use the review workflow. The harness needs access to the whole skill folder and permission to execute its scripts against a persistent project directory.
 

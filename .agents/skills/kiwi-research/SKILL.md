@@ -11,7 +11,7 @@ Read the captured goal, constraints, and learning agenda. Investigate the routed
 
 Look for evidence that supports and weakens both the user's approach and your preferred alternative. Use the same criteria for each. If the proposed approach fits the evidence, say why. If it looks ineffective, say where it is likely to fail and what a credible alternative would improve. When the evidence is thin, identify what the smallest useful test could settle.
 
-Show the user the strongest credible challenge before making the mockup. A material change to their intended experience needs their choice. Frame the choice by its consequences and leave room for their original idea or another direction. Minor or explicitly delegated choices can proceed with the reasoning recorded. Evidence that an approach worked elsewhere shows precedent. Local suitability still depends on the user's goals and constraints.
+Present the concept challenge as a separate step. Show the strongest credible challenge, the supporting evidence, and your recommendation before asking about the initial mockup. A material change to their intended experience needs their choice. Frame the choice by its consequences and leave room for their original idea or another direction. Minor or explicitly delegated choices can proceed with the reasoning recorded. Evidence that an approach worked elsewhere shows precedent. Local suitability still depends on the user's goals and constraints.
 
 If the user chose to collaborate, summarize the research and proposed choices, then ask for the contribution or decision that matters for this round. When delegated, decide within the accepted scope and show the rationale. Preserve user decisions and later corrections with their source.
 

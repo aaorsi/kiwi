@@ -16,7 +16,6 @@ CLAUDE_MANIFEST = PurePosixPath(".claude-plugin/plugin.json")
 README_FILES = (
     PurePosixPath("README.md"),
     PurePosixPath("docs/images/kiwi-pixel.png"),
-    PurePosixPath("docs/images/kiwi-workflow.png"),
 )
 TARGETS = ("codex", "claude", "skill")
 LINK = re.compile(r"\]\(([^\s():#]+)(#[^\s()]*)?\)")

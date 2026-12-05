@@ -10,7 +10,8 @@ from .workflow import WorkflowError, gap_priority, statement
 DIRECTORY = ".kiwi/context"
 STAGES = {
     "codebase": ("00-codebase-context.md", "Existing codebase"),
-    "design": ("01-intent-and-design.md", "Ideation, design, and challenge"),
+    "design": ("01-intent-and-design.md", "Context and learning agenda"),
+    "challenge": ("01a-concept-challenge.md", "Concept challenge"),
     "mockup": ("02-mockup.md", "Mockup"),
     "plan": ("03-delivery-plan.md", "Plan"),
     "refined-mockup": ("04-refined-mockup.md", "Refined mockup"),
@@ -27,7 +28,7 @@ ACTION_STAGES = {
     "prototype-feedback": "implement",
     "release-feedback": "harden",
     "codebase": ("00-codebase-context.md", "Existing codebase"),
-    "intake": "design", "challenge": "design", "mockup": "mockup", "plan": "plan",
+    "intake": "design", "challenge": "challenge", "mockup": "mockup", "plan": "plan",
     "implement": "implement", "review": "review", "harden": "harden", "final-review": "final-review",
 }
 LEARNING_ACTIONS = {"open-cycle", "close-cycle", "ask", "decide", "research", "spike", "prototype"}
@@ -48,7 +49,7 @@ def capture_input(state, payload, upcoming, now):
     stage = ACTION_STAGES.get(upcoming["kind"], "learning")
     if kind == "research-participation":
         stage = "design"
-    elif kind == "stage-answer":
+    elif kind in ("stage-answer", "mockup-preference"):
         stage = ACTION_STAGES[payload["target"]]
     elif kind == "revision":
         feedback = state["feedback"][payload["id"]]
@@ -74,6 +75,8 @@ def capture_input(state, payload, upcoming, now):
     entries.append(entry)
     if kind == "research-participation":
         state["lifecycle"]["participation"]["input_id"] = entry["id"]
+    elif kind == "mockup-preference":
+        state["lifecycle"]["mockup_preferences"][payload["target"]]["input_id"] = entry["id"]
     elif kind in ("feedback", "revision"):
         feedback["input_id"] = entry["id"]
         if payload.get("responds_to"):
@@ -103,6 +106,10 @@ def handoff_for(action):
         blocked = action.get("blocked_by", [])
         if "learning-agenda" in blocked or "release-feedback" in blocked:
             return "learning-agenda.md"
+        if mockup := action.get("mockup_preference"):
+            return STAGES[mockup][0]
+        if "challenge" in blocked:
+            return STAGES["challenge"][0]
         if "prototype-feedback" in blocked and action.get("phase"):
             return f"implementation/{action['phase']}.md"
     if action["kind"] == "triage":
@@ -293,6 +300,7 @@ def one_pager(update, *, handoff_prefix=None):
 
 def handoff(state, stage, target, records, checkpoints):
     lifecycle = state.get("lifecycle") or {}
+    preferences = lifecycle.get("mockup_preferences", {})
     sections = {
         "codebase": lambda: {"inventory": state.get("codebase")},
         "design": lambda: {
@@ -302,10 +310,17 @@ def handoff(state, stage, target, records, checkpoints):
                           if item["stage"] in ("intake", "challenge")
                           for question in item.get("questions", [item["question"]])],
         },
+        "challenge": lambda: {
+            "current": lifecycle.get("challenge"), "versions": lifecycle.get("challenges", []),
+            "discussion": [item for item in lifecycle.get("discussion", []) if item["stage"] == "challenge"],
+        },
         "mockup": lambda: {
             "current": lifecycle.get("mockup"), "versions": lifecycle.get("mockups", []),
+            "preference": preferences.get("mockup"),
         },
-        "refined-mockup": lambda: {"current": lifecycle.get("refined_mockup")},
+        "refined-mockup": lambda: {
+            "current": lifecycle.get("refined_mockup"), "preference": preferences.get("refined-mockup"),
+        },
         "plan": lambda: {
             "research": lifecycle.get("plan_research"), "requirements": lifecycle.get("requirements"),
             "phases": {key: {name: value for name, value in phase.items()
@@ -419,7 +434,9 @@ def render(state, upcoming, receipts):
     lifecycle = state.get("lifecycle") or {}
     if lifecycle.get("flow") == 2 and lifecycle.get("learning_frame"):
         paths["learning-agenda.md"] = agenda_page(state)
-    stage = ACTION_STAGES.get(upcoming["kind"])
+    stage = upcoming.get("mockup_preference") or ACTION_STAGES.get(upcoming["kind"])
+    for mockup in lifecycle.get("mockup_preferences", {}):
+        stage_records.setdefault((mockup, None), [])
     if stage:
         target = upcoming["target"] if stage == "implement" else None
         stage_records.setdefault((stage, target), [])
@@ -484,7 +501,7 @@ def resume(state, upcoming, files, saved):
             if key in state["decisions"] and state["decisions"][key]["requested"]:
                 lines.append(state["decisions"][key]["requested"])
             stage = ACTION_STAGES.get(key)
-            if upcoming.get("question") and stage in ("design", "mockup"):
+            if upcoming.get("question") and stage in ("design", "challenge", "mockup", "refined-mockup"):
                 paths.append(STAGES[stage][0])
     if saved["updates"]:
         latest = saved["updates"][-1]

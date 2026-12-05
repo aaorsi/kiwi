@@ -26,11 +26,11 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 |---|---|
 | codebase-review | `{"summary":"What runs today","related_flow":"Where the requested change meets the code","entry_points":["Relevant entry point"],"constraints":["Behavior to preserve"],"verification":["Test command and whether it was run"],"unknowns":[],"evidence":[{"path":"src/app.py","observation":"Application entry point"}]}`. Evidence can use `input_id` for documentation supplied by the user. If material is missing, send `{"question":"Where is the relevant repository or documentation?"}` and collect a `stage-answer` for `codebase-review`. |
 | intake | Send several neutral questions as `{"questions":["Who uses this?","What would they do with it?"]}`. A follow-up can use `question`. After replies to several distinct questions, return `{"hypothesis":"Revisable interpretation of the user's intent"}` with optional `assumptions`. |
-| frame-learning | `{"key_decisions":{"view":{"question":"Which viewpoint helps?","needed_by":"mockup","why":"Shapes the journey."}},"knowledge_gaps":{"precedent":{"question":"Which layouts work?","decision":"view","method":"research","impact":"high","effort":"low"}}}`. Each decision has a research gap. Timing is `mockup`, `plan`, or `implementation`. Method is `research` or `experiment`. |
+| frame-learning | `{"key_decisions":{"view":{"question":"Which viewpoint helps?","needed_by":"mockup","why":"Shapes the journey."}},"knowledge_gaps":{"precedent":{"question":"Which layouts work?","decision":"view","method":"research","impact":"high","effort":"low"}}}`. Each decision has a research gap. Timing is `mockup` (during the concept challenge, even if the user skips the mockup), `plan`, or `implementation`. Method is `research` or `experiment`. |
 | challenge | Supply `direction`, `comparison`, `recommendation`, and `evidence`, alongside the research result described below. Add `question` when the user owns the choice or is collaborating. |
 | mockup | `{"artifact":"Initial nonfunctional mockup","journey":"Representative end-to-end journey shown"}`, plus `question` if user input is needed. |
 | plan-research | Supply the research result below for the routed, ranked gap IDs. Give the user the evidence and decision rationale before moving to planning. |
-| plan | Use the plan object below. Include `requirements` with `functional` and `nonfunctional` lists. Schedule eligible implementation gaps under the same IDs and tie their decisions to delivery phases. Show the plan in chat and link its handoff before running the refined mockup. |
+| plan | Use the plan object below. Include `requirements` with `functional` and `nonfunctional` lists. Schedule eligible implementation gaps under the same IDs and tie their decisions to delivery phases. Show the plan in chat and link its handoff before asking whether to create the refined mockup. |
 | refined-mockup | `{"artifact":"Separate refined mockup path","journey":"End-to-end experience","changes":["What changed"],"functional":["Behavior demonstrated"],"nonfunctional":["Quality expectation reflected"],"design_basis":"Which decisions and remaining gaps shape the design"}` |
 | open-cycle | `{"minutes":30}`. The engine supplies the gaps. |
 | close-cycle | `{"summary":"What we learned, what remains open, and what changes next"}` |
@@ -42,6 +42,16 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 | review / final-review | `{"status":"pass","summary":"What was verified and what remains open","evidence":["Actual check and result"]}`. Use `"status":"rework"` and specify `reopen_slices` when delivery needs work. |
 | harden | The same review fields plus `cases`, a list of the edge-case or fallback outcomes. Use an empty list when no extra hardening was warranted and explain why in the summary and evidence. |
 | triage | `{"status":"correction","reason":"Why","slice":"slice-id"}`. For a mockup correction before planning, record feedback against the current mockup artifact and omit the slice. Other statuses are `planned` and `scope-change`. An approved addition may include `plan`. Include `reopen` with decision IDs only when their basis changed. |
+
+## Mockup preferences
+
+When `next` returns `wait` with `mockup_preference`, ask its question. Submit the user's explicit choice and exact reply through `record input`:
+
+```json
+{"type":"mockup-preference","target":"mockup","choice":"skip","message":"Let's go straight to planning."}
+```
+
+Use `show` or `skip`. The target matches the returned `mockup_preference` (`mockup` before planning or `refined-mockup` after the plan). Each has its own choice. If the initial mockup was skipped, a requested refined mockup can omit `changes` or supply an empty list. Use the agreed direction and delivery plan for its design basis.
 
 ## Research and participation
 
@@ -99,7 +109,7 @@ IDs use lowercase letters, digits, and hyphens and start with a letter. Records 
 }
 ```
 
-Delivery planning starts after the recorded mockup. `cycle` is optional. The engine asks to timebox due gaps when no cycle is active. Use `retry_slices` or `retry_gaps` for blocked slices or deferred gaps when conditions change. On a deferral you can retain an existing `artifact` and `evidence`, and add plan items if another gap would resolve the same question. One active cycle per project keeps the handoff simple. The timebox is evaluated between actions. Unresolved open gaps at cycle close are deferred and retain their history. Gaps awaiting user input retain that state.
+Delivery planning starts after the concept challenge and the initial mockup choice. If requested, show the initial mockup before planning. `cycle` is optional. The engine asks to timebox due gaps when no cycle is active. Use `retry_slices` or `retry_gaps` for blocked slices or deferred gaps when conditions change. On a deferral you can retain an existing `artifact` and `evidence`, and add plan items if another gap would resolve the same question. One active cycle per project keeps the handoff simple. The timebox is evaluated between actions. Unresolved open gaps at cycle close are deferred and retain their history. Gaps awaiting user input retain that state.
 
 Pre-existing project records follow their original action contract. Legacy intake may contain a plan, legacy slices have no `prototype` field, and a legacy `plan` can return `{"finish":"Verified delivery summary"}`. The legacy `prototype` gap action uses the same payload as `spike`.
 

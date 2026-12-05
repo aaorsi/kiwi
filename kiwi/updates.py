@@ -280,7 +280,7 @@ def early_stage(state, action, payload):
     kind = action["kind"]
     lifecycle = state["lifecycle"]
     if {"slices", "decisions", "gaps", "cycle", "finish"}.intersection(payload):
-        raise WorkflowError("Delivery planning starts after the mockup")
+        raise WorkflowError("Delivery planning starts after the concept challenge and any requested initial mockup")
     if kind == "intake":
         if discovery_questions(lifecycle, payload):
             return
@@ -297,11 +297,12 @@ def early_stage(state, action, payload):
         lifecycle["plan_research"] = record_research(lifecycle, action, payload)
     elif kind == "refined-mockup":
         artifact = statement(payload.get("artifact"), "refined mockup artifact")
-        if artifact == lifecycle["mockup"]["artifact"]:
+        initial = lifecycle["mockup"]
+        if initial and artifact == initial["artifact"]:
             raise WorkflowError("Save the second mockup separately from the initial mockup")
         lifecycle["refined_mockup"] = {
             "artifact": artifact, "journey": statement(payload.get("journey"), "refined journey"),
-            "changes": text_list(payload.get("changes"), "changes from the initial mockup", empty=False),
+            "changes": text_list(payload.get("changes", []), "design changes", empty=initial is None),
             "functional": text_list(payload.get("functional"), "functional requirements", empty=False),
             "nonfunctional": text_list(payload.get("nonfunctional"), "non-functional requirements", empty=False),
             "design_basis": statement(payload.get("design_basis"), "decisions and unresolved gaps informing the mockup"),
@@ -667,6 +668,10 @@ def apply_revision(state, feedback, payload):
         choice(reconsider, ("challenge", "mockup", "plan", "refined-mockup", "review", "harden", "final-review"), "revisited stage")
         if not lifecycle:
             raise WorkflowError("This project predates the staged workflow")
+        if reconsider in ("mockup", "refined-mockup") and lifecycle.get("flow") == 2:
+            lifecycle.setdefault("mockup_preferences", {})[reconsider] = {
+                "choice": "show", "input_id": feedback["input_id"],
+            }
         if reconsider == "refined-mockup":
             if lifecycle.get("flow") != 2 or not lifecycle["planned"]:
                 raise WorkflowError("Refined mockup revisions require an existing delivery plan")
@@ -698,7 +703,7 @@ def apply_revision(state, feedback, payload):
 
     if "plan" in payload:
         if not state["slices"]:
-            raise WorkflowError("Add delivery phases through planning after the mockup")
+            raise WorkflowError("Add delivery phases through planning")
         add_records(state, object_value(payload["plan"], "review plan"))
 
     selected = text_list(payload.get("recheck_slices", []), "phases to recheck")
@@ -766,13 +771,20 @@ def answer_stage(state, stage, payload):
         lifecycle[stage.replace("-", "_")] = None
 
 
-def user_input(state, payload, now):
+def user_input(state, payload, now, upcoming):
     kind = choice(
         payload.get("type"), ("stage-answer", "answer", "decision", "feedback", "revise-intent", "revision", "revision-answer",
-                              "research-participation"),
+                              "research-participation", "mockup-preference"),
         "input type",
     )
-    if kind == "research-participation":
+    if kind == "mockup-preference":
+        target = payload.get("target")
+        if not upcoming.get("mockup_preference") or upcoming["mockup_preference"] != target:
+            raise WorkflowError("No preference is pending for that mockup")
+        state["lifecycle"].setdefault("mockup_preferences", {})[target] = {
+            "choice": choice(payload.get("choice"), ("show", "skip"), "mockup preference"),
+        }
+    elif kind == "research-participation":
         lifecycle = state.get("lifecycle")
         if not lifecycle or lifecycle.get("flow") != 2 or not lifecycle.get("learning_frame") or lifecycle.get("participation"):
             raise WorkflowError("No research participation choice is pending")

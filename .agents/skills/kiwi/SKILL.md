@@ -1,6 +1,6 @@
 ---
 name: kiwi
-description: Run or resume a Rapid Learning Cycles project with an early mockup, evidence-backed design challenges, and autonomous delivery. Use it to start, resume, or revise a Kiwi project.
+description: Run or resume a Rapid Learning Cycles project with evidence-backed concept challenges, optional mockups, and autonomous delivery. Use it to start, resume, or revise a Kiwi project.
 ---
 
 # Run Kiwi
@@ -42,13 +42,15 @@ Give a direct recommendation when the evidence warrants one. Preserve the user's
 
 ## Delivery sequence
 
-For an existing project, start with [Kiwi Codebase](../kiwi-codebase/SKILL.md) and read its saved codebase or documentation context. Clarify with neutral questions. Present the impact/effort agenda and record whether the user will contribute or delegate. Challenge the direction with evidence and show the initial mockup. Resolve planning research, show the plan and its functional and non-functional requirements, then present the distinct refined mockup. Implement and demonstrate each runnable prototype and solicit feedback. Review the main flow, work through edge cases and fallbacks, and invite the user to decide what to do with remaining gaps before final review.
+For an existing project, start with [Kiwi Codebase](../kiwi-codebase/SKILL.md) and read its saved codebase or documentation context. Clarify with neutral questions. Present the impact/effort agenda and record whether the user will contribute or delegate. Run the concept challenge as its own step. Present the comparison, evidence, and recommendation before offering the initial mockup. Resolve planning research and show the plan and its functional and non-functional requirements before offering the refined mockup. Implement and demonstrate each runnable prototype and solicit feedback. Review the main flow, work through edge cases and fallbacks, and invite the user to decide what to do with remaining gaps before final review.
+
+When a wait has `mockup_preference`, ask the recorded question and log the user's explicit choice as `mockup-preference` before creating an artifact. Ask independently for each mockup. If the user skips, continue through the agreed direction or plan. Runnable phase prototypes remain part of implementation.
 
 On a learning-agenda wait, show every gap before asking for the participation choice. If new research is identified during planning, surface it with its priority and the Key Decision it informs. On prototype or release feedback, show the relevant artifact or verification and record the user's response. Use Kiwi Review for requested changes and close the relevant feedback discussion through `responds_to`. Keep one-pagers and evidence linked to later design choices and overwrites.
 
 ## Core actions
 
-- **plan** — Work backward from the mockup and user-visible outcome. Specify what every phase's prototype will show and how to run it. Record functional and non-functional requirements. Use the same gap and decision IDs for unresolved implementation research and tie them to the phases that need them. Carry forward unresolved design decisions and gaps that affect delivery. Identify any new consequential decisions and when they become necessary. Schedule the most valuable gaps for the current or next cycle. Revisit blocked work when new evidence changes the plan. The final review records the completion of a new workflow.
+- **plan** — Work backward from the agreed direction and user-visible outcome. Use an initial mockup when available. Specify what every phase's prototype will show and how to run it. Record functional and non-functional requirements. Use the same gap and decision IDs for unresolved implementation research and tie them to the phases that need them. Carry forward unresolved design decisions and gaps that affect delivery. Identify any new consequential decisions and when they become necessary. Schedule the most valuable gaps for the current or next cycle. Revisit blocked work when new evidence changes the plan. The final review records the completion of a new workflow.
 - **open-cycle / close-cycle** — Timebox the selected gaps according to the cost of gathering the evidence. At close, summarize what was learned, what changed, and which open items need another cycle. Surface this as a short progress update.
 - **decide** — Read the decision's gap findings. If delegated, record the choice, evidence, residual uncertainty, and what would reopen it. If user-owned, explain the trade-off in neutral terms and ask for the specific decision. Record the question before continuing independent work.
 - **triage** — Load Kiwi Review. Use the revision contract for user-directed changes. Existing feedback records can still be routed as corrections, planned work, or proposed scope changes.

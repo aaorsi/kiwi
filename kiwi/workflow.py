@@ -143,6 +143,26 @@ def agenda_gaps(lifecycle, timing):
     )
 
 
+MOCKUP_QUESTIONS = {
+    "mockup": "Would you like to see an initial mockup before planning?",
+    "refined-mockup": "Would you like to see a mockup based on the delivery plan before implementation?",
+}
+
+
+def next_mockup(lifecycle, kind, reason):
+    if lifecycle.get(kind.replace("-", "_")) is not None:
+        return None
+    if lifecycle.get("flow") == 2:
+        preference = lifecycle.get("mockup_preferences", {}).get(kind)
+        if preference is None:
+            return action("wait", "Choose whether to see an optional mockup.",
+                          blocked_by=[f"{kind}-preference"], mockup_preference=kind,
+                          question=MOCKUP_QUESTIONS[kind])
+        if preference["choice"] == "skip":
+            return None
+    return action(kind, reason)
+
+
 def before_delivery(lifecycle):
     if lifecycle["discussion"] and lifecycle["discussion"][-1]["answer"] is None:
         pending = lifecycle["discussion"][-1]
@@ -164,22 +184,23 @@ def before_delivery(lifecycle):
     if lifecycle["challenge"] is None:
         details = {"gaps": agenda_gaps(lifecycle, "mockup")} if revised else {}
         return action("challenge", "Research precedent and challenge the proposed direction.", **details)
-    if lifecycle["mockup"] is None:
-        return action("mockup", "Show the intended experience through a nonfunctional vertical slice.")
+    initial = next_mockup(lifecycle, "mockup", "Show the intended experience through a nonfunctional vertical slice.")
+    if initial:
+        return initial
     if revised and lifecycle.get("plan_research") is None:
         gaps = agenda_gaps(lifecycle, "plan")
         if gaps:
             return action("plan-research", "Investigate the ranked gaps that inform delivery planning.", gaps=gaps)
     if not lifecycle["planned"]:
-        return action("plan", "Turn the mockup into phases, each with a runnable demonstration.")
-    if revised and lifecycle.get("refined_mockup") is None:
-        return action("refined-mockup", "Present the second mockup with the plan and research decisions applied.")
+        return action("plan", "Turn the agreed direction into phases, each with a runnable demonstration.")
+    if revised:
+        return next_mockup(lifecycle, "refined-mockup", "Show the design with the plan and research decisions applied.")
     return None
 
 
 def after_delivery(lifecycle):
     checkpoints = (
-        ("review", "Review the implemented main flow against the intent and mockup."),
+        ("review", "Review the implemented main flow against the intent and available design artifacts."),
         ("harden", "Address the edge cases and fallbacks that matter for this release."),
         ("final-review", "Verify the hardened release and prepare the final handoff."),
     )

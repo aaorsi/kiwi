@@ -195,7 +195,7 @@ class Project:
                     return self.receipt(state, item["id"], input_id=item["id"], duplicate=True)
         upcoming = self.pending(database) or next_action(state, now)
         if payload.get("type") != "note":
-            user_input(state, payload, now)
+            user_input(state, payload, now, upcoming)
             database.execute("UPDATE actions SET status = 'superseded' WHERE status = 'pending'")
         entry = capture_input(state, payload, upcoming, now)
         if message_id:

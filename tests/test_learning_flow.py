@@ -61,7 +61,7 @@ class LearningFlowTest(unittest.TestCase):
     def challenge(self, keys, **extra):
         upcoming = self.project.next()
         self.assertEqual(upcoming["gaps"], keys)
-        self.submit("challenge", {
+        return self.submit("challenge", {
             "direction": "proceed", "comparison": "Compared two displays.",
             "recommendation": "Use two panels.", "evidence": ["fixture"],
             "findings": {key: self.finding() for key in keys},
@@ -69,6 +69,14 @@ class LearningFlowTest(unittest.TestCase):
                 "display": {"choice": "Two panels", "rationale": "Shows alternatives.", "gaps": keys},
             },
             **extra,
+        })
+
+    def choose_mockup(self, target, choice):
+        pending = self.project.next()
+        self.assertEqual((pending["kind"], pending["mockup_preference"]), ("wait", target))
+        return self.project.record("input", {
+            "type": "mockup-preference", "target": target, "choice": choice,
+            "message": f"Please {choice} the {target}.",
         })
 
     def test_research_agenda_two_mockups_and_feedback(self):
@@ -79,7 +87,10 @@ class LearningFlowTest(unittest.TestCase):
             self.assertIn(key, text)
         self.assertLess(text.index("compare-two"), text.index("compare-all"))
         self.participate("delegate")
-        self.challenge(["compare-two", "compare-all"])
+        challenge = self.challenge(["compare-two", "compare-all"])
+        self.assertIn("Concept challenge", challenge["one_pager_text"])
+        self.assertTrue(challenge["handoff"].endswith("01a-concept-challenge.md"))
+        self.choose_mockup("mockup", "show")
         self.submit("mockup", {"artifact": "initial.html", "journey": "Inspect an arrow."})
         self.submit("plan-research", {
             "findings": {"source": self.finding("inconclusive")},
@@ -105,6 +116,7 @@ class LearningFlowTest(unittest.TestCase):
             "changes": ["Add sample counts."], "functional": ["Inspect an edge"],
             "nonfunctional": ["Show accessibility labels"], "design_basis": "Evidence decision is provisional.",
         }
+        self.choose_mockup("refined-mockup", "show")
         with self.assertRaisesRegex(WorkflowError, "separately"):
             self.submit("refined-mockup", refined)
         self.submit("refined-mockup", {**refined, "artifact": "refined.html"})
@@ -137,7 +149,59 @@ class LearningFlowTest(unittest.TestCase):
         outcome = self.project.status()["lifecycle"]["challenge"]["outcomes"]["display"]
         self.assertEqual((outcome["choice"], outcome["source"]), ("Overlay", "user"))
         self.assertIn("input_id", outcome)
-        self.assertEqual(self.project.next()["kind"], "mockup")
+        self.assertEqual(self.project.next()["mockup_preference"], "mockup")
+
+    def test_skipping_initial_mockup_keeps_research_and_allows_either_refined_choice(self):
+        for refined_choice in ("show", "skip"):
+            with self.subTest(refined_choice=refined_choice):
+                self.project = Project(self.root / refined_choice)
+                self.agenda()
+                self.participate("delegate")
+                with self.assertRaisesRegex(WorkflowError, "No preference is pending"):
+                    self.project.record("input", {
+                        "type": "mockup-preference", "target": "mockup", "choice": "skip", "message": "Skip it.",
+                    })
+                self.challenge(["compare-two", "compare-all"])
+                initial = self.choose_mockup("mockup", "skip")
+                self.project = Project(self.root / refined_choice)
+                context = self.root / refined_choice / ".kiwi/context"
+                self.assertIn("Please skip the mockup.", (context / "inputs.md").read_text())
+                self.assertIn(initial["input_id"], (context / "02-mockup.md").read_text())
+                self.submit("plan-research", {
+                    "findings": {"source": self.finding()},
+                    "key_decision_outcomes": {
+                        "evidence": {"choice": "Use sample counts", "rationale": "Clear evidence.", "gaps": ["source"]},
+                    },
+                })
+                self.submit("plan", {
+                    "requirements": {"functional": ["Inspect an edge"], "nonfunctional": ["Accessible labels"]},
+                    "slices": {"inspect": {"outcome": "Inspect an edge", "prototype": "Open demo", "checks": ["Arrow opens"]}},
+                    "decisions": {"latency": {"question": "What latency?", "owner": "agent",
+                                              "before": ["inspect"], "deadline": "Before demo"}},
+                    "gaps": {"timing": {"question": "How fast?", "decision": "latency", "method": "spike",
+                                       "impact": "high", "effort": "low"}},
+                })
+                self.choose_mockup("refined-mockup", refined_choice)
+                if refined_choice == "show":
+                    self.submit("refined-mockup", {
+                        "artifact": "refined.html", "journey": "Inspect an edge",
+                        "functional": ["Inspect an edge"], "nonfunctional": ["Accessible labels"],
+                        "design_basis": "The plan calls for sample counts.",
+                    })
+                self.assertEqual(self.project.next()["kind"], "open-cycle")
+                state = self.project.status()["lifecycle"]
+                self.assertIsNone(state["mockup"])
+                self.assertEqual(state["refined_mockup"] is None, refined_choice == "skip")
+                if refined_choice == "skip":
+                    self.project.record("input", {
+                        "type": "revision", "id": "request-preview", "authorized": True,
+                        "message": "Please show the refined mockup after all.",
+                        "text": "Show the refined mockup.",
+                    })
+                    self.submit("triage", {
+                        "status": "apply", "reason": "The user now wants a preview.", "revisit": "refined-mockup",
+                    })
+                    self.assertEqual(self.project.next()["kind"], "refined-mockup")
 
     def test_clarification_cannot_be_recorded_as_research(self):
         self.project.start("Build a graph explorer.")
