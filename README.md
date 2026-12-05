@@ -1,8 +1,8 @@
-# Kiwi
+# Kiwi (Keep Intent, Work Iteratively)
 
 <img src="docs/images/kiwi-pixel.png" alt="A pixel-art kiwi bird" width="112">
 
-**Keep Intent, Work Iteratively**
+
 
 Kiwi helps you build a software project with an AI coding assistant. Describe an idea or a change you want to make. Kiwi asks questions to understand your goal, researches the choices that matter, and challenges the concept with evidence. You can ask to see a mockup while changes are still easy. Then it builds working pieces you can try and gives you a short update after each completed phase.
 
