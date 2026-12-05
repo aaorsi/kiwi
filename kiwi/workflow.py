@@ -11,6 +11,7 @@ def new_project(intent, mode="new"):
     return {
         "intent": statement(intent, "intent"),
         "mode": choice(mode, ("new", "existing"), "project mode"),
+        "vvuq_required": True,
         "codebase": None,
         "hypotheses": [],
         "slices": {},

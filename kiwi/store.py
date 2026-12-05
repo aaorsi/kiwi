@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
+from .assurance import record_assurance
 from .documents import (
     DIRECTORY, add_update, capture_checkpoint, capture_input, documentation, handoff_for,
     one_pager, publish, render,
@@ -162,6 +163,7 @@ class Project:
         apply_result(state, action, payload, now)
         if action["kind"] == "codebase-review" and state.get("codebase"):
             self.validate_codebase_evidence(state)
+        record_assurance(state, action, payload)
         add_update(state, action, payload, next_action(state, now), now, action_id)
         self.save(database, state)
         database.execute(

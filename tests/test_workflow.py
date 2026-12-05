@@ -30,6 +30,7 @@ class ProjectTest(unittest.TestCase):
         with self.project.transaction() as database:
             state = self.project.load(database)
             state["lifecycle"].pop("flow")
+            state.pop("vvuq_required")
             self.project.save(database, state)
 
     def action(self, kind, target=None):
@@ -648,6 +649,12 @@ class ProjectTest(unittest.TestCase):
                 "constraints": ["Preserve the existing API response."],
                 "verification": ["Tests identified but not run."],
                 "unknowns": ["Whether the export should reuse the current response."],
+                "vvuq": {
+                    "verification": ["Read app.py and confirmed the forecast entry point."],
+                    "validation": {"status": "planned", "method": "Run representative CSV exports",
+                                   "criterion": "CSV contains each forecast value once"},
+                    "uncertainty": {"status": "not-needed", "basis": "The export matches a deterministic list."},
+                },
                 "evidence": [{"path": "app.py", "observation": "forecast() returns a list."}],
             }
             receipt = project.record(pending["id"], review)

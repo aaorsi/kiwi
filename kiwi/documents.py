@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
+from .assurance import evidence_key
 from .workflow import WorkflowError, gap_priority, statement
 
 DIRECTORY = ".kiwi/context"
@@ -225,6 +226,8 @@ def add_update(state, action, payload, upcoming, now, trigger):
             key: status for key, status in research_status(state).items()
             if status not in ("resolved", "learned")
         }
+    if assurance := state.get("vvuq", {}).get(evidence_key(action)):
+        entry["vvuq"] = assurance
     updates.append(entry)
     return entry
 
@@ -284,6 +287,17 @@ def one_pager(update, *, handoff_prefix=None):
     lines.extend(f"- {item}" for item in update["decisions"])
     if not update["decisions"]:
         lines.append("No major decision recorded at this checkpoint.")
+    if assurance := update.get("vvuq"):
+        validation = assurance["validation"]
+        uncertainty = assurance["uncertainty"]
+        lines.extend([
+            "## Verification, validation, and uncertainty",
+            f"- **Verified** · {brief(assurance['verification'][0])}",
+            f"- **Validation ({validation['status']})** · {brief(validation['method'])}. Criterion: {brief(validation['criterion'])}",
+            f"- **Uncertainty ({uncertainty['status']})** · {brief(uncertainty.get('estimate') or uncertainty.get('followup') or uncertainty['basis'])}",
+        ])
+        if validation["evidence"]:
+            lines.append(f"- **Validation evidence** · {brief(validation['evidence'][0])}")
     if "remaining_gaps" in update:
         lines.append("## Remaining knowledge gaps")
         remaining = update["remaining_gaps"]
@@ -348,6 +362,8 @@ def handoff(state, stage, target, records, checkpoints):
     ]
     if lifecycle.get("flow") == 2 and lifecycle.get("learning_frame"):
         lines.append(f"[Impact and effort research agenda]({prefix}learning-agenda.md)")
+    if state.get("vvuq"):
+        lines.append(f"[Verification, validation, and uncertainty evidence]({prefix}assurance.md)")
     if state.get("codebase") and stage != "codebase":
         lines.append(f"[Existing codebase context]({prefix}{STAGES['codebase'][0]})")
     inputs = [
@@ -431,6 +447,11 @@ def render(state, upcoming, receipts):
             "actions": learning_records,
         }) + "\n",
     }
+    if state.get("vvuq"):
+        paths["assurance.md"] = "# Verification, validation, and uncertainty evidence\n\n" + (
+            "Latest recorded evidence for each action and target. Review whether its scope and assumptions still apply after revisions.\n\n"
+            + as_json(state["vvuq"]) + "\n"
+        )
     lifecycle = state.get("lifecycle") or {}
     if lifecycle.get("flow") == 2 and lifecycle.get("learning_frame"):
         paths["learning-agenda.md"] = agenda_page(state)
@@ -511,7 +532,7 @@ def resume(state, upcoming, files, saved):
         paths.append(STAGES["plan"][0])
     if state.get("codebase"):
         paths.append(STAGES["codebase"][0])
-    paths.extend(["learning-agenda.md", "learning.md", "revisions.md", "inputs.md"])
+    paths.extend(["learning-agenda.md", "learning.md", "assurance.md", "revisions.md", "inputs.md"])
     links = [f"- [{path}]({path})" for path in dict.fromkeys(paths) if path in files]
     lines.extend(["## Read for this action", *links])
     return "\n\n".join(lines) + "\n"

@@ -16,7 +16,18 @@ class LearningFlowTest(unittest.TestCase):
     def submit(self, kind, payload):
         action = self.project.next()
         self.assertEqual(action["kind"], kind, action)
-        return self.project.record(action["id"], payload)
+        validation = {
+            "status": "planned", "method": "Run the representative graph fixture",
+            "criterion": "A student can inspect the evidence behind each edge",
+        }
+        if kind in ("implement", "review", "harden", "final-review"):
+            validation.update(status="met", evidence=["The arrow and its evidence open in the representative fixture."])
+        evidence = {
+            "verification": ["Checked the stage result against the fixture and recorded requirements."],
+            "validation": validation,
+            "uncertainty": {"status": "not-needed", "basis": "This fixture tests deterministic behavior."},
+        }
+        return self.project.record(action["id"], {"vvuq": evidence, **payload})
 
     def answer(self, stage, text, **extra):
         pending = self.project.next()
@@ -136,7 +147,19 @@ class LearningFlowTest(unittest.TestCase):
         self.assertIn("**whole-archive** · deferred pending explicit selection", hardening["one_pager_text"])
         self.assertNotIn("**timing**", hardening["one_pager_text"])
         self.answer("release-feedback", "Keep the unresolved research for later.")
-        self.submit("final-review", {"status": "pass", "summary": "Ready.", "evidence": ["Fixture"]})
+        final = self.project.next()
+        completion = {"status": "pass", "summary": "Ready.", "evidence": ["Fixture"]}
+        with self.assertRaisesRegex(WorkflowError, "requires a vvuq record"):
+            self.project.record(final["id"], completion)
+        with self.assertRaisesRegex(WorkflowError, "requires a met validation criterion"):
+            self.project.record(final["id"], {**completion, "vvuq": {
+                "verification": ["Release fixture examined."],
+                "validation": {"status": "planned", "method": "Run the demo", "criterion": "Arrow opens"},
+            }})
+        self.assertEqual(self.project.next()["id"], final["id"])
+        receipt = self.submit("final-review", completion)
+        self.assertIn("Validation (met)", receipt["one_pager_text"])
+        self.assertIn("final-review", (self.root / ".kiwi/context/assurance.md").read_text())
         self.assertEqual(self.project.next()["kind"], "complete")
         self.assertIn("inconclusive", agenda.read_text())
         self.assertIn("deferred pending explicit selection", agenda.read_text())
@@ -202,6 +225,28 @@ class LearningFlowTest(unittest.TestCase):
                         "status": "apply", "reason": "The user now wants a preview.", "revisit": "refined-mockup",
                     })
                     self.assertEqual(self.project.next()["kind"], "refined-mockup")
+
+    def test_context_requires_verification_and_records_quantified_uncertainty(self):
+        self.project.start("Build a causal graph explorer.")
+        intake = self.project.next()
+        self.project.record(intake["id"], {"questions": ["Who uses it?", "What should they learn?"]})
+        self.answer("intake", "A student should learn why an arrow was added.")
+        intake = self.project.next()
+        result = {"hypothesis": "Students can inspect the evidence for graph edges."}
+        with self.assertRaisesRegex(WorkflowError, "requires a vvuq record"):
+            self.project.record(intake["id"], {**result, "status": "blocked"})
+        evidence = {
+            "verification": ["Matched the hypothesis against both user answers."],
+            "validation": {"status": "planned", "method": "Student walkthrough", "criterion": "Explain one inferred edge"},
+            "uncertainty": {"status": "quantified", "basis": "Pilot records from the supplied dataset."},
+        }
+        with self.assertRaisesRegex(WorkflowError, "uncertainty estimate"):
+            self.project.record(intake["id"], {**result, "vvuq": evidence})
+        evidence["uncertainty"]["estimate"] = "2 of 20 pilot records lack source labels."
+        self.project.record(intake["id"], {**result, "vvuq": evidence})
+        restarted = Project(self.root)
+        self.assertEqual(restarted.next()["kind"], "frame-learning")
+        self.assertIn("2 of 20 pilot records", (self.root / ".kiwi/context/assurance.md").read_text())
 
     def test_clarification_cannot_be_recorded_as_research(self):
         self.project.start("Build a graph explorer.")

@@ -30,6 +30,10 @@ Use [Kiwi Review](../kiwi-review/SKILL.md) whenever the user asks to review prog
 
 When a `record` receipt includes `one_pager_text`, display the full Markdown in a standalone, user-visible chat update before calling `next` again or ending the run. This applies to each completed workflow stage and each verified implementation phase. You may add a link to the saved one-pager. Show each update once, including after a retry if the original receipt was never shown. Continue after showing it unless the next action actually needs the user's judgment.
 
+## Verify and validate each stage
+
+Read the [stage VVUQ guide](references/vvuq.md). Attach a `vvuq` record to each completed substantive action. Check the stage output against its inputs or requirements. Choose a validation method and criterion that test the intended use, then perform the check when its evidence becomes available. Quantify consequential uncertainty when possible or record why and when it should be revisited. Use the existing checkpoints and reports to carry the evidence forward.
+
 ## Keep the handoff usable
 
 Kiwi generates AI handoffs, the verbatim input log, and human one-pagers in `.kiwi/context/`. Treat the input log as a historical record. Read the relevant exact wording when it affects the next action. Save a checkpoint after meaningful progress during unfinished work and before pausing. Include what ran, where the artifact is, and the next specific step. Keep generated context out of delivery commits unless the user asks to share it. A document write error blocks advancement until Kiwi can regenerate the handoffs from its saved state.

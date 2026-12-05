@@ -20,6 +20,33 @@ Use `kiwi record checkpoint --file -` to retain unfinished work without closing 
 
 `artifact`, `verified`, and `blocker` are optional. The checkpoint stays attached to the pending action and appears in `resume.md`.
 
+## Verification, validation, and uncertainty
+
+Include `vvuq` in the result for codebase review, completed intake, framing learning, concept challenge, each requested mockup, planning research, the delivery plan, research and experiments, phase implementation, main-flow review, hardening, and final review.
+
+```json
+{
+  "vvuq": {
+    "verification": ["Ran the parser contract tests against the delivery build."],
+    "validation": {
+      "status": "met",
+      "method": "Replay independently labelled input files in the intended operating range",
+      "criterion": "Every supported file imports and malformed files report a line number",
+      "evidence": ["12 of 12 supported files imported. All 3 malformed files reported the correct line."]
+    },
+    "uncertainty": {
+      "status": "quantified",
+      "basis": "Measured runtime across 20 repeated imports with those files on the target machine.",
+      "estimate": "The observed device runtime ranged from 1.1 to 1.4 seconds."
+    }
+  }
+}
+```
+
+Verification evidence is a nonempty list of observations. Validation status is `planned`, `met`, or `missed`. A result with `met` or `missed` needs evidence. Successful implementation, main-flow review, hardening, and final review require `met`. Uncertainty must have a basis with one of `quantified` (include an `estimate`), `deferred` (include a concrete `followup`), or `not-needed`.
+
+Question-only intake and codebase review, deferrals, blocked delivery, and rework can be recorded while the evidence is incomplete. The engine requires VVUQ on completed results for new projects. Existing projects can submit the same evidence as they resume. Read [the stage guide](vvuq.md) for approaches and use the handoff or `.kiwi/context/assurance.md` to recover earlier criteria and evidence.
+
 ## Action results
 
 | Action | Result object |
